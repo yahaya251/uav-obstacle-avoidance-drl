@@ -39,7 +39,7 @@ jobs="${UAV_BUILD_JOBS:-2}"
 validate_tag() {
   local dir="$1" tag="$2" actual
   actual="$(git -C "$dir" describe --tags --exact-match HEAD 2>/dev/null || true)"
-  [[ "$actual" == "$tag" ]] || die "Expected `$tag` at $dir; found ${actual:-no exact tag}. Use a fresh prefix or select the correct checkout."
+  [[ "$actual" == "$tag" ]] || die "Expected tag $tag at $dir; found ${actual:-no exact tag}. Use a fresh prefix or select the correct checkout."
 }
 
 ensure_checkout() {

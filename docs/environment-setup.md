@@ -30,6 +30,8 @@ On an RTX workstation, use the [native Windows Isaac Lab setup](../isaac_lab/REA
 
 Use the Ubuntu setup below for ROS 2, Gazebo, PX4, and the passive telemetry monitor.
 
+For a presentation, start the [Windows demonstration launcher](project-and-run-guide.md#demonstration-launchers). It supports a standalone Windows run and a separately provisioned managed Ubuntu guest.
+
 ## Fresh macOS host
 
 Install [Homebrew](https://brew.sh/) and use its native shell on the Mac. Git and Python are enough for the planar benchmark; install Lima only if you need SITL.

@@ -6,10 +6,12 @@ action="${1:-start}"
 if [[ $# -gt 0 ]]; then shift; fi
 
 case "$action" in
-  full-gui|start|start-gui|capture|capture-gui|verify|check|scan|gui|dashboard|status|stop|results|active-run) ;;
+  demo-all|demo-steps|demo-ready|demo-start|demo-viewer|demo-dashboard|demo-results|preflight|audit|full-gui|start|start-gui|capture|capture-gui|verify|check|scan|gui|dashboard|status|stop|results|active-run) ;;
   help|-h|--help)
-    printf '%s\n' 'Usage: bash start.sh [full-gui | start [--duration SECONDS] | start-gui | capture | capture-gui]' \
-      '       bash start.sh [verify RUN_DIRECTORY | check [--record] | scan [--record] | gui | dashboard | results | status | stop]'
+    printf '%s\n' 'Usage: bash start.sh demo-all | demo-steps [NN] | demo-ready' \
+      '       bash start.sh preflight | audit | demo-start | demo-viewer | demo-dashboard | demo-results' \
+      '       bash start.sh full-gui | start [--duration SECONDS] | start-gui | capture | capture-gui' \
+      '       bash start.sh verify RUN_DIRECTORY | check [--record] | scan [--record] | gui | dashboard | results | status | stop'
     exit 0 ;;
   *) echo 'Unknown Ubuntu action. Run bash start.sh help.' >&2; exit 2 ;;
 esac
@@ -39,7 +41,10 @@ export UAV_RUNTIME_STATE="$(realpath -m -- "${UAV_RUNTIME_STATE:-$default_state}
 
 control="$script_dir/control.py"
 case "$action" in
-  full-gui|start-gui|capture|capture-gui)
+  demo-steps)
+    exec bash "$script_dir/desktop-action.sh" "$action" --no-pause "$@"
+    ;;
+  demo-all|demo-ready|demo-start|demo-viewer|demo-dashboard|demo-results|audit|full-gui|start-gui|capture|capture-gui)
     if [[ $# -ne 0 ]]; then exit 2; fi
     exec bash "$script_dir/desktop-action.sh" "$action" --no-pause
     ;;
@@ -95,6 +100,9 @@ if [[ -x "$installed/src/PX4-Autopilot/build/px4_sitl_default/bin/px4" &&
   export PX4_MSGS_SETUP="${PX4_MSGS_SETUP:-$installed/ros2_ws/install/setup.bash}"
   export XRCE_AGENT="${XRCE_AGENT:-$installed/install/xrce/bin/MicroXRCEAgent}"
   export XRCE_LIB_DIR="${XRCE_LIB_DIR:-$installed/install/xrce/lib}"
+  if [[ -d "$installed/src/Micro-XRCE-DDS-Agent" ]]; then
+    export UAV_XRCE_SOURCE="${UAV_XRCE_SOURCE:-$installed/src/Micro-XRCE-DDS-Agent}"
+  fi
 fi
 if [[ "$default_state" != "$HOME/uav-nav-runtime" && -z "${UAV_SIM_DEPS:-}${PX4_ROOT:-}" ]]; then
   existing_deps="$HOME/.local/share/uav-nav-sim"
@@ -105,6 +113,10 @@ fi
 
 launcher="$project/simulation/run.sh"
 case "$action" in
+  preflight)
+    if [[ $# -ne 0 ]]; then exit 2; fi
+    exec bash "$project/setup/bootstrap-ubuntu.sh" check
+    ;;
   verify)
     if [[ $# -ne 1 ]]; then
       echo 'Usage: bash start.sh verify RUN_DIRECTORY' >&2

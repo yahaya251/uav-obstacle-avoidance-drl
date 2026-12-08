@@ -10,7 +10,8 @@ Use the repository guide to run the full Windows workflow, set up the Ubuntu des
 | Passive SITL | Ubuntu 24.04, either native or a Lima guest on Apple Silicon | [Ubuntu installation and verification](simulation/README.md) |
 | Parallel Isaac Lab navigation research | Windows 11 or Ubuntu x86-64 with a supported NVIDIA RTX GPU | [Isaac Lab setup, evaluation and throughput](isaac_lab/README.md) |
 | Fresh Windows workstation setup | Native PowerShell and separate planar and CUDA runtimes | [Windows environment setup](docs/environment-setup.md#native-windows) |
-| Complete Windows validation | PowerShell 7 with the planar and RTX runtimes | [`setup/windows/Run-Windows.cmd`](setup/windows/Run-Windows.cmd) |
+| Complete Windows validation | PowerShell 7 with the planar and RTX runtimes | [Run-Windows.cmd](setup/windows/Run-Windows.cmd) |
+| Windows demonstration and results | PowerShell 7 on a supported RTX workstation | [One-click and numbered launchers](docs/project-and-run-guide.md#demonstration-launchers) |
 | Ubuntu graphical SITL | Ubuntu 24.04 desktop with Gazebo and ROS 2 | [Ubuntu desktop workflow](docs/project-and-run-guide.md#3-set-up-the-ubuntu-desktop-simulation) |
 | Fresh Apple Silicon Mac setup | macOS for the benchmark; Lima for the Ubuntu simulator | [Environment setup](docs/environment-setup.md) |
 

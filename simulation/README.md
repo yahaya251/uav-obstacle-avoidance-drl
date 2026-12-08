@@ -83,7 +83,7 @@ From a configured Ubuntu 24.04 graphical desktop, install the project launchers 
 bash setup/ubuntu-desktop/install-desktop.sh --workspace
 ```
 
-Open **00 Verify Capture and Keep Gazebo Open** to run the timed audit followed by a continuous Gazebo viewer. Open **05 Open UAV Dashboard** to view the English monitoring interface and **07 Stop UAV Simulator** to stop the continuous run. The desktop installer uses the project-local `.ubuntu-runtime` directory for captures and prior launcher copies. In the full WIA3002 layout, that directory is at the workspace root.
+Open **00 Run Full Ubuntu Demonstration** to run the timed audit when idle and leave Gazebo, the English monitoring dashboard, and the results folder open. Use **07 Open UAV Dashboard** to reopen monitoring and **09 Stop UAV Simulator** to finish. The desktop installer stores captures and prior launcher copies in the project-local `.ubuntu-runtime` directory. In the full WIA3002 layout, that directory is at the workspace root. [Desktop step reference](../docs/project-and-run-guide.md#3-set-up-the-ubuntu-desktop-simulation)
 
 To start the headless passive simulator, collect 45 seconds after readiness, and run the independent capture audit in one command:
 

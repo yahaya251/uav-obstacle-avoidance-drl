@@ -16,13 +16,73 @@ The Isaac Lab vehicle translates horizontally at 1.5 m. Its 40-value observation
 | --- | --- |
 | `src/uav_nav/` | Observation and action contracts, the planar environment, policies, scenarios, the benchmark, and its verifier |
 | `tests/` | Navigation and passive monitor contract tests |
-| `setup/windows/` | Windows workflow runner and command launcher |
+| `setup/windows/` | Windows workflow runner, demonstration launchers, and browser report |
 | `setup/ubuntu-desktop/` | English desktop launchers, simulator lifecycle, recording, and the monitoring dashboard shortcut |
 | `setup/` | Planar setup, pinned Ubuntu dependencies, headless capture, and the Lima guest definition |
 | `isaac_lab/` | Isaac environment, Windows and Linux setup, scene runner, and tensor tests |
 | `simulation/` | Gazebo assets, ROS 2 monitor, dashboard, and independent capture verification |
 | `examples/` | A reference benchmark record |
 | `runs/`, `.ubuntu-runtime/runs/` | Locally generated experiment results and managed Ubuntu captures |
+
+## Demonstration launchers
+
+Start in the repository root. On Windows, a fresh demonstration runs all 16 stages and then opens the local report and looping Isaac Lab viewer. Reuse a completed full run for a presentation with `-UseExistingResults`. Use the numbered menu to choose a stage or supply its number directly.
+
+```powershell
+.\setup\windows\Run-Demonstration.cmd
+.\setup\windows\Run-Demonstration.cmd -UseExistingResults
+.\setup\windows\Run-Demonstration-Steps.cmd
+.\setup\windows\Run-Demonstration-Steps.cmd 07
+```
+
+| Windows steps | Action |
+| --- | --- |
+| 01–03 | Check dependencies, run a short acceptance test, or run all planar profiles. |
+| 04–06 | Train PPO, evaluate the checkpoint against APF and direct goal seeking, or measure throughput. |
+| 07–09 | Open or reuse the Isaac Lab loop, open or reuse QGroundControl, or open Windows results. |
+
+The browser report is written to `runs/windows/<run>/presentation.html`. A numbered experiment opens its own report. Isaac Lab, QGroundControl when available, and the browser remain open after the launcher exits. Install QGroundControl separately or pass the executable path with `-QGroundControlExe`. [QGroundControl installation](environment-setup.md#qgroundcontrol)
+
+On Ubuntu, use the independent commands below or the ten English GUI shortcuts. These routes work with a native Ubuntu desktop or a configured graphical guest.
+
+```bash
+bash setup/ubuntu-desktop/Run-Ubuntu-Demo.sh
+bash setup/ubuntu-desktop/Run-Ubuntu-Steps.sh
+bash setup/ubuntu-desktop/Run-Ubuntu-Steps.sh 05
+```
+
+### Run both platforms from a provisioned Windows workspace
+
+Integrated mode requires an existing launch script at `Run-Ubuntu-GUI.cmd` in the specified Windows workspace directory, a managed guest runtime at `Runtime/ubuntu-qemu`, and a guest deployment at `~/uav-nav-runtime/current`. The guest runs a graphical Ubuntu session and exposes SSH on host loopback port 25196. Put the matching private identity and pinned guest host key in the local runtime under `guest-identity` and `known_hosts`. The public clone provides the launcher source. Provision the guest disk, installed applications, and credentials locally.
+
+```powershell
+.\setup\windows\Run-Demonstration.cmd -Target Complete -WorkspaceWindowsDirectory 'C:\path\to\Windows' -UseExistingResults
+.\setup\windows\Run-Demonstration-Steps.cmd -Target Complete -WorkspaceWindowsDirectory 'C:\path\to\Windows'
+```
+
+Integrated steps 10–13 boot or reuse the guest, refresh the English shortcuts, check dependencies, audit a capture, and start the live viewer. Steps 14–18 check ROS and LiDAR or open the guest dashboard, results, and viewer. Keep the Ubuntu graphical login active for desktop operations. Use `-Plan -NonInteractive` on either Windows launcher to preview the steps.
+
+### Set the managed QEMU guest and window to 1920 × 1080
+
+For a Windows-hosted QEMU guest using the GTK frontend and `virtio-gpu-pci`, set `xres=1920,yres=1080` on the display device and enable `zoom-to-fit` on the GTK display. These are display options for an existing guest configuration. In Ubuntu, choose **Settings → Displays → Resolution → 1920 × 1080** and keep the changes so the desktop remembers the mode for the presentations account.
+
+```text
+-device virtio-gpu-pci,xres=1920,yres=1080
+-display gtk,show-tabs=on,zoom-to-fit=on
+```
+
+For a single QEMU monitor in the guest's GNOME X11 session, the optional helper applies the mode and saves the user's monitor preference. Run it as the desktop user inside the guest, using the Ubuntu system Python with PyGObject and `xrandr`.
+
+```bash
+python3 setup/ubuntu-desktop/save-qemu-display.py
+```
+
+To persist the host window size, add the following to the local PowerShell launcher after it starts the QEMU process with `-PassThru`. The helper measures the visible Windows frame in physical pixels, including the title bar. GTK scales the guest viewport to fit that frame.
+
+```powershell
+. .\setup\windows\demo\Qemu-Window.ps1
+Set-QemuWindowSize -Guest $qemuProcess -Width 1920 -Height 1080
+```
 
 ## 1. Windows setup and full run
 
@@ -92,25 +152,26 @@ Use the desktop session's **Allow Launching** action if it marks the new shortcu
 
 | Desktop entry | Action |
 | --- | --- |
-| **00 Verify Capture and Keep Gazebo Open** | Collect a 45-second sample after readiness, record the live checks in parallel, and independently verify the completed capture. After a pass, start the continuous simulator and open Gazebo. |
-| **01 Start UAV Simulator and Gazebo** | Start the continuous simulator and its 3D viewer directly. |
-| **02 Check UAV Status and ROS** | Record a health and ROS graph check while the simulator is running. |
-| **03 Verify 360° LiDAR** | Record an audit of a complete scan during the active run. |
-| **04 Open Gazebo Viewer** | Attach another viewer to the active simulation. |
-| **05 Open UAV Dashboard** | Open the English monitoring dashboard. |
-| **07 Stop UAV Simulator** | Stop the active run and flush its summary. |
-| **08 Capture 45 Seconds with Viewer** | Show Gazebo during capture and verify the result. Use **00** if starting the renderer competes with sensor reception. |
-| **09 Open UAV Results** | Open the managed runs directory. |
+| **00 Run Full Ubuntu Demonstration** | Check the stack, audit a 45-second capture when idle, and open the persistent Gazebo viewer, dashboard and results. |
+| **01 Check Ubuntu Dependencies** | Check the pinned Ubuntu, ROS 2, PX4, Gazebo and DDS setup. |
+| **02 Verify 45-Second SITL Capture** | Audit a fresh capture if idle, or review evidence while preserving the active scene. |
+| **03 Start SITL and Gazebo** | Start or reuse the continuous passive simulation and its 3D viewer. |
+| **04 Check UAV Status and ROS** | Record a health and ROS graph check during simulation. |
+| **05 Verify 360° LiDAR** | Record an audit of a complete scan during simulation. |
+| **06 Open or Reuse Gazebo Viewer** | Use the existing viewer or open one for the active simulation. |
+| **07 Open UAV Dashboard** | Open the English monitoring dashboard. |
+| **08 Open UAV Results** | Open the managed runs directory. |
+| **09 Stop UAV Simulator** | Stop the active run and flush its summary when the presentation ends. |
 
-Launch **00** for the complete Ubuntu workflow. Read `UAV_CAPTURE_RUN_ID` after the audit. The capture and the subsequent continuous simulation have separate run directories. Open **05** after the simulator prints `Ready`. Use **02** and **03** to check the current data while leaving Gazebo open. Stop the continuous simulator with **07** when you finish. [English dashboard](http://127.0.0.1:8086/)
+Launch **00** for the complete Ubuntu workflow. Read `UAV_CAPTURE_RUN_ID` after a new audit. The capture and the subsequent continuous simulation have separate run directories. Use **04** and **05** to check current data while leaving Gazebo open. Stop the continuous simulator with **09** when you finish. [English dashboard](http://127.0.0.1:8086/)
 
-The shell entry point is also available on the Ubuntu desktop. Run `check`, `scan`, or `stop` from a second terminal while `full-gui` runs in the first.
+The shell entry point returns after opening the persistent windows. Run individual numbered steps from the same terminal.
 
 ```bash
-bash setup/ubuntu-desktop/start.sh full-gui
-bash setup/ubuntu-desktop/start.sh check --record
-bash setup/ubuntu-desktop/start.sh scan --record
-bash setup/ubuntu-desktop/start.sh stop
+bash setup/ubuntu-desktop/Run-Ubuntu-Demo.sh
+bash setup/ubuntu-desktop/Run-Ubuntu-Steps.sh 04
+bash setup/ubuntu-desktop/Run-Ubuntu-Steps.sh 05
+bash setup/ubuntu-desktop/Run-Ubuntu-Steps.sh 09
 ```
 
 For a terminal-only guest, `bash setup/capture-sitl.sh` runs the timed passive simulation and its independent audit. [Headless capture](../simulation/README.md#3-start-and-verify)
@@ -124,6 +185,6 @@ For a terminal-only guest, `bash setup/capture-sitl.sh` runs the timed passive s
 | `runs/windows/<run>/isaac/` | Per-stage `manifest.json`, `layouts.json`, and `results.json`, plus the training `ppo.zip`. Smoke results show `passed: true` and matching reset checks. Evaluation results retain paired episodes and the checkpoint hash. |
 | `.ubuntu-runtime/runs/live-<timestamp>/` | Managed Ubuntu logs, `validation/`, `monitor/status.json`, `monitor/monitor.csv`, and `monitor/monitor.jsonl`. A completed timed run includes the monitor summary and `independent_verification.json`. |
 
-On Windows, run `nvidia-smi` and `.\isaac_lab\setup.ps1 check` to diagnose a CUDA startup issue. Read the failed stage log for a dependency, launch, or verification error. Verify the two smoke cases before retrying training. For a new standalone Ubuntu checkout, the managed desktop paths are relative to that checkout. Use **09** to locate them from the graphical session.
+On Windows, run `nvidia-smi` and `.\isaac_lab\setup.ps1 check` to diagnose a CUDA startup issue. Read the failed stage log for a dependency, launch, or verification error. Verify the two smoke cases before retrying training. For a new standalone Ubuntu checkout, the managed desktop paths are relative to that checkout. Use **08** to locate them from the graphical session.
 
 On Ubuntu, use `gazebo-server.log` for simulator startup, `gz-server` rendering, and scene issues. Check `px4.log` and `agent.log` for SITL and DDS attachment, `scan-bridge.log` for LiDAR delivery, and `monitor/status.json` for readiness and sample age. Read `gazebo-gui.log` for viewer startup when the capture passes and Gazebo takes longer to appear. The audit checks 720 rays, full 36-sector coverage, 40 observation values, recent PX4 state, and the passive graph. [Ubuntu diagnostics](../simulation/README.md#3-start-and-verify)

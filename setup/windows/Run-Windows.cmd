@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+set "pwsh=%UAV_WINDOWS_PWSH%"
+if defined pwsh if exist "%pwsh%" goto run
 set "pwsh=%~dp0..\..\.windows\powershell\pwsh.exe"
 if exist "%pwsh%" goto run
 if exist "%~dp0..\..\..\..\START_HERE.md" (

@@ -3,14 +3,17 @@ set -u
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 action="${1:-}"
+if [[ $# -gt 0 ]]; then shift; fi
 entrypoint="$script_dir/ubuntu-start.sh"
 if [[ ! -r "$entrypoint" ]]; then entrypoint="$script_dir/start.sh"; fi
 status=0
 pause=1
-if [[ $# -eq 2 && "$2" == --no-pause ]]; then
+if [[ "${1:-}" == --no-pause ]]; then
   pause=0
-elif [[ $# -ne 1 ]]; then
-  echo 'Usage: desktop-action.sh {full-gui|start|start-gui|check|scan|gui|dashboard|stop|capture|capture-gui|results} [--no-pause]' >&2
+  shift
+fi
+if [[ $# -ne 0 && "$action" != demo-steps ]]; then
+  echo 'Unexpected launcher arguments. Run start.sh help for the supported actions.' >&2
   exit 2
 fi
 
@@ -153,12 +156,210 @@ run_managed() (
   printf 'UAV_CAPTURE_RUN_ID=%s\n' "$run_id"
 )
 
+load_desktop_session() {
+  local runtime="/run/user/$UID" key value
+  if [[ ! -S "$runtime/bus" ]]; then
+    echo 'Sign in to the Ubuntu graphical desktop before launching the demonstration.' >&2
+    return 1
+  fi
+  export XDG_RUNTIME_DIR="$runtime"
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus"
+  while IFS='=' read -r key value; do
+    case "$key" in
+      DISPLAY|XAUTHORITY|WAYLAND_DISPLAY|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE)
+        if [[ -z "${!key:-}" && -n "$value" ]]; then export "$key=$value"; fi
+        ;;
+    esac
+  done < <(systemctl --user show-environment)
+  if [[ ! "${DISPLAY:-}" =~ ^:[0-9]+(\.[0-9]+)?$ ]] ||
+      { command -v xdpyinfo >/dev/null && ! xdpyinfo >/dev/null 2>&1; }; then
+    echo 'A local Ubuntu graphical session with an X11 display is required.' >&2
+    return 1
+  fi
+}
+
+launch_in_desktop() {
+  local key
+  local -a environment=()
+  for key in DISPLAY XAUTHORITY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS UAV_RUNTIME_STATE UAV_PROJECT_DIR UAV_SIM_DEPS; do
+    if [[ -n "${!key:-}" ]]; then environment+=("--setenv=$key=${!key}"); fi
+  done
+  # Keep windows independent of the initiating terminal, SSH connection and launcher.
+  systemd-run --user --quiet --collect --property=Type=exec --property=ExitType=cgroup \
+    "${environment[@]}" "$@"
+}
+
+gazebo_window_visible() {
+  if command -v xwininfo >/dev/null; then
+    xwininfo -root -tree 2>/dev/null | grep -Eq '"Gazebo Sim"|"Gazebo GUI"'
+  else
+    pgrep -u "$UID" -f '(^|[ /])gz sim -g --render-engine-gui ogre$' >/dev/null
+  fi
+}
+
+ensure_gazebo_viewer() {
+  load_desktop_session || return
+  local unit=wia3002-gazebo-desktop.service
+  local run deadline=$((SECONDS + 240))
+  if run="$(bash "$entrypoint" active-run)"; then
+    if gazebo_window_visible; then
+      printf 'Reusing the running simulator and Gazebo window: %s\n' "$run"
+      return 0
+    fi
+    if ! systemctl --user is-active --quiet "$unit"; then
+      unit=wia3002-gazebo-viewer.service
+      if ! systemctl --user is-active --quiet "$unit"; then
+        launch_in_desktop --unit="$unit" --setenv="UAV_EXPECTED_RUN=$run" /bin/bash "$entrypoint" gui || return
+      fi
+    fi
+  elif ! systemctl --user is-active --quiet "$unit"; then
+    launch_in_desktop --unit="$unit" /bin/bash "$entrypoint" start-gui || return
+  fi
+
+  while (( SECONDS < deadline )); do
+    if run="$(bash "$entrypoint" active-run)" && gazebo_window_visible; then
+      printf 'Gazebo is open. Active run: %s\n' "$run"
+      return 0
+    fi
+    if ! systemctl --user is-active --quiet "$unit"; then break; fi
+    sleep 2
+  done
+  printf 'Gazebo is not ready yet. Inspect: journalctl --user -u %s -n 30\n' "$unit" >&2
+  return 1
+}
+
+record_live_check() (
+  check_action="$1"
+  check_log="$(mktemp)" || return 1
+  trap 'rm -f -- "$check_log"' EXIT
+  for attempt in {1..8}; do
+    if bash "$entrypoint" "$check_action" --record > "$check_log" 2>&1; then
+      cat "$check_log"
+      return 0
+    else
+      status=$?
+    fi
+    # The QEMU viewer can briefly delay ROS callbacks while the first frame renders.
+    # Retry only a cold or stale monitor and retain the usual validation thresholds.
+    if [[ "$check_action" != check || "$attempt" -eq 8 ]] ||
+        ! grep -Eq 'Observation is not ready\.|Monitor tick is missing or stale\.|Monitor unavailable:' "$check_log"; then
+      cat "$check_log" >&2
+      return "$status"
+    fi
+    printf 'Waiting for fresh ROS and PX4 data after display startup (%s/7).\n' "$attempt"
+    sleep 5
+  done
+)
+
+live_checks() {
+  local check scan result=0
+  record_live_check check & check=$!
+  record_live_check scan & scan=$!
+  wait "$check" || result=$?
+  wait "$scan" || result=$?
+  return "$result"
+}
+
+audit_capture() {
+  local run latest='' candidate
+  if ! run="$(bash "$entrypoint" active-run)"; then
+    run_managed verified-capture
+    return
+  fi
+  for candidate in "${run%/*}"/live-*; do
+    if [[ -f "$candidate/independent_verification.json" && -f "$candidate/monitor/run_summary.json" ]]; then
+      latest="$candidate"
+    fi
+  done
+  if [[ -n "$latest" ]]; then
+    printf 'Rechecking the latest audited capture while keeping the active simulator open: %s\n' "$latest"
+    bash "$entrypoint" verify "$latest"
+    return
+  fi
+  printf 'No saved audited capture was found. Checking current ROS and LiDAR data while keeping Gazebo open.\n'
+  live_checks
+}
+
+open_demo_window() {
+  load_desktop_session || return
+  if [[ "$1" == dashboard ]] && ! bash "$entrypoint" active-run >/dev/null; then
+    echo 'Start the managed simulator before opening the live dashboard.' >&2
+    return 1
+  fi
+  launch_in_desktop /bin/bash "$entrypoint" "$1" || return
+  if [[ "$1" == dashboard ]]; then
+    printf 'Requested the UAV Dashboard at http://127.0.0.1:8086/.\n'
+  else
+    printf 'Requested the UAV results folder.\n'
+  fi
+}
+
+run_ubuntu_demo() {
+  load_desktop_session && bash "$entrypoint" preflight && audit_capture && ensure_gazebo_viewer || return
+  local result=0
+  live_checks || result=$?
+  open_demo_window dashboard || result=$?
+  open_demo_window results || result=$?
+  return "$result"
+}
+
+demo_steps() {
+  local choice
+  local -a actions=(demo-all preflight audit demo-start check scan demo-viewer demo-dashboard demo-results stop)
+  if [[ $# -gt 1 ]]; then
+    echo 'Usage: start.sh demo-steps [00-09]' >&2
+    return 2
+  fi
+  if [[ $# -eq 1 ]]; then
+    choice="$1"
+  else
+    printf '%s\n' \
+      '00 Run Full Ubuntu Demonstration — run all demonstration stages' \
+      '01 Check Ubuntu Dependencies — verify operating system and pinned packages' \
+      '02 Verify 45-Second SITL Capture — record and audit telemetry when idle' \
+      '03 Start SITL and Gazebo — keep the simulation and viewer running' \
+      '04 Check UAV Status and ROS — record current health and graph checks' \
+      '05 Verify 360° LiDAR — record the 720-ray scan check' \
+      '06 Open or Reuse Gazebo Viewer — show the 3D scene' \
+      '07 Open UAV Dashboard — show live metrics in the browser' \
+      '08 Open UAV Results — show capture and run folders' \
+      '09 Stop UAV Simulator — end the demonstration explicitly'
+    [[ -t 0 ]] || return 0
+    read -r -p 'Choose a step (00–09), or press Enter to leave: ' choice || return 0
+    [[ -n "$choice" ]] || return 0
+  fi
+  if [[ ! "$choice" =~ ^0?[0-9]$ ]]; then
+    echo 'Choose a step number from 00 through 09.' >&2
+    return 2
+  fi
+  bash "$script_dir/desktop-action.sh" "${actions[10#$choice]}" --no-pause
+}
+
 case "$action" in
-  start|stop|gui|results)
+  demo-ready)
+    if load_desktop_session; then printf 'Ubuntu desktop ready on %s.\n' "$DISPLAY"; else status=1; fi
+    ;;
+  demo-steps)
+    demo_steps "$@" || status=$?
+    ;;
+  preflight|start|stop|gui|results)
     bash "$entrypoint" "$action" || status=$?
     ;;
+  demo-all)
+    run_ubuntu_demo || status=$?
+    if [[ "$status" -eq 0 ]]; then printf 'Ubuntu demonstration ready. Gazebo, dashboard and results remain open.\n'; fi
+    ;;
+  audit)
+    audit_capture || status=$?
+    ;;
+  demo-start|demo-viewer)
+    ensure_gazebo_viewer || status=$?
+    ;;
+  demo-dashboard|demo-results)
+    open_demo_window "${action#demo-}" || status=$?
+    ;;
   check|scan)
-    bash "$entrypoint" "$action" --record || status=$?
+    record_live_check "$action" || status=$?
     ;;
   start-gui|capture|capture-gui)
     run_managed "$action" || status=$?

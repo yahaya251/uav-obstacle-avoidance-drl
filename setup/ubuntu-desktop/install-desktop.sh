@@ -33,12 +33,13 @@ trap 'rm -rf -- "$staging"' EXIT
 backup="$state/desktop-backups/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 
 write_entry() {
-  local file="$1" action="$2" icon="$3" title="$4"
+  local file="$1" action="$2" icon="$3" title="$4" detail="$5"
   cat > "$staging/$file" <<DESKTOP
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=$title
+Comment=$detail
 Exec=/bin/bash "$runner" $action
 Icon=$icon
 Terminal=true
@@ -51,15 +52,16 @@ DESKTOP
   fi
 }
 
-write_entry uav-nav-00-full-gui.desktop full-gui applications-science '00 Verify Capture and Keep Gazebo Open'
-write_entry uav-nav-01-start.desktop start-gui media-playback-start '01 Start UAV Simulator and Gazebo'
-write_entry uav-nav-02-check.desktop check utilities-system-monitor '02 Check UAV Status and ROS'
-write_entry uav-nav-03-scan.desktop scan network-wireless '03 Verify 360° LiDAR'
-write_entry uav-nav-04-gazebo.desktop gui applications-science '04 Open Gazebo Viewer'
-write_entry uav-nav-05-dashboard.desktop dashboard applications-internet '05 Open UAV Dashboard'
-write_entry uav-nav-07-stop.desktop stop media-playback-stop '07 Stop UAV Simulator'
-write_entry uav-nav-08-capture.desktop capture-gui media-record '08 Capture 45 Seconds with Viewer'
-write_entry uav-nav-09-results.desktop results folder '09 Open UAV Results'
+write_entry uav-nav-00-full-gui.desktop demo-all applications-science '00 Run Full Ubuntu Demonstration' 'Verify dependencies and telemetry, then leave the 3D scene, dashboard and results open.'
+write_entry uav-nav-01-preflight.desktop preflight utilities-terminal '01 Check Ubuntu Dependencies' 'Check Ubuntu, ROS 2 Jazzy, PX4, Gazebo and the DDS agent.'
+write_entry uav-nav-02-audit.desktop audit media-record '02 Verify 45-Second SITL Capture' 'Capture and independently audit telemetry when idle, or review existing evidence while the demo is running.'
+write_entry uav-nav-03-start.desktop demo-start media-playback-start '03 Start SITL and Gazebo' 'Start or reuse the passive SITL run and leave the Gazebo window open.'
+write_entry uav-nav-04-check.desktop check utilities-system-monitor '04 Check UAV Status and ROS' 'Check live ROS communication and PX4 disarmed status.'
+write_entry uav-nav-05-scan.desktop scan network-wireless '05 Verify 360° LiDAR' 'Verify a full 720-ray LiDAR scan and save the check.'
+write_entry uav-nav-06-gazebo.desktop demo-viewer applications-science '06 Open or Reuse Gazebo Viewer' 'Show the existing 3D scene or open the viewer.'
+write_entry uav-nav-07-dashboard.desktop demo-dashboard applications-internet '07 Open UAV Dashboard' 'Show live UAV monitoring in the browser.'
+write_entry uav-nav-08-results.desktop demo-results folder '08 Open UAV Results' 'Show the capture and run folders in the file manager.'
+write_entry uav-nav-09-stop.desktop stop media-playback-stop '09 Stop UAV Simulator' 'Stop the simulation when the demonstration is finished.'
 
 backup_item() {
   local path="$1" category="$2"
@@ -85,6 +87,12 @@ legacy=(
   uav-project-simulator.desktop uav-project-stop.desktop uav-project-terminal.desktop
   uav-project-tests.desktop
 )
+retired=(
+  uav-nav-01-start.desktop uav-nav-02-check.desktop uav-nav-03-scan.desktop
+  uav-nav-04-gazebo.desktop uav-nav-05-dashboard.desktop uav-nav-05-dashboard-zh.desktop
+  uav-nav-06-dashboard-en.desktop uav-nav-07-stop.desktop uav-nav-08-capture.desktop
+  uav-nav-09-results.desktop
+)
 for category in Desktop Applications; do
   dir="$desktop"
   if [[ "$category" == Applications ]]; then dir="$applications"; fi
@@ -94,7 +102,7 @@ for category in Desktop Applications; do
       backup_item "$path" "$category"
     fi
   done
-  for name in uav-nav-05-dashboard-zh.desktop uav-nav-06-dashboard-en.desktop; do
+  for name in "${retired[@]}"; do
     path="$dir/$name"
     if [[ -f "$path" && ! -L "$path" ]] && grep -qx 'X-UAV-Managed=true' "$path"; then
       backup_item "$path" "$category"
@@ -125,13 +133,15 @@ if [[ -S "$session_dir/bus" ]]; then
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$session_dir/bus"
 fi
 untrusted=0
+count=0
 for file in "$staging"/*.desktop; do
+  count=$((count + 1))
   if ! gio set -t string "$desktop/${file##*/}" metadata::trusted true 2>/dev/null; then
     untrusted=$((untrusted + 1))
   fi
 done
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$applications"; fi
-printf 'Installed 9 UAV launchers in %s and %s.\n' "$desktop" "$applications"
+printf 'Installed %s UAV launchers in %s and %s.\n' "$count" "$desktop" "$applications"
 if [[ -d "$backup" ]]; then printf 'Previous project shortcuts: %s\n' "$backup"; fi
 if [[ "$untrusted" -gt 0 ]]; then
   printf 'Desktop trust could not be recorded for %s icons. If prompted, right-click the icon and choose Allow Launching.\n' "$untrusted"
