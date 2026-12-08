@@ -24,6 +24,8 @@ jobs:
           python -m uav_nav.checks --output runs/core-checks
           bash -n simulation/run.sh
           for script in setup/ubuntu-desktop/*.sh; do bash -n "$script"; done
+          bash -n setup/windows/demo/Install-Guest-Launchers.sh
+          python -m py_compile setup/ubuntu-desktop/save-qemu-display.py
       - name: Run and verify the PPO smoke benchmark
         run: |
           python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
@@ -59,5 +61,9 @@ jobs:
           .\isaac_lab\setup.ps1 help
           $plan = .\setup\windows\Run-Windows.cmd -Mode Plan -NonInteractive | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $plan.steps.Count -ne 16) { throw 'Windows workflow plan failed.' }
+          $demo = .\setup\windows\Run-Demonstration.cmd -UseExistingResults -Plan -NonInteractive
+          if ($LASTEXITCODE -ne 0 -or -not ($demo -match 'completed 16-step Windows Full run')) { throw 'Windows demonstration plan failed.' }
+          $steps = .\setup\windows\Run-Demonstration-Steps.cmd -Target Complete -Plan -NonInteractive
+          if ($LASTEXITCODE -ne 0 -or @($steps -match '^\d{2}  ').Count -ne 18) { throw 'Complete demonstration menu failed.' }
           $env:PYTHONPATH = Join-Path (Get-Location) 'isaac_lab'
           .\.venv-planar\Scripts\python.exe -m unittest discover -s isaac_lab/tests -v
