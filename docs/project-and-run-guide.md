@@ -71,11 +71,14 @@ For a Windows-hosted QEMU guest using the GTK frontend and `virtio-gpu-pci`, set
 -display gtk,show-tabs=on,zoom-to-fit=on
 ```
 
-For a single QEMU monitor in the guest's GNOME X11 session, the optional helper applies the mode and saves the user's monitor preference. Run it as the desktop user inside the guest, using the Ubuntu system Python with PyGObject and `xrandr`.
+For a single QEMU monitor in the guest's GNOME X11 session, run the helper as the desktop user inside the guest using Ubuntu's system Python, PyGObject, and `xrandr`. It applies the mode, saves the user's monitor preference, and installs a per-user service to restore the mode after graphical login. The service allows time for GTK and X11 to settle during startup.
 
 ```bash
-python3 setup/ubuntu-desktop/save-qemu-display.py
+python3 setup/ubuntu-desktop/save-qemu-display.py --install-login
+systemctl --user status wia3002-qemu-display.service
 ```
+
+Omit `--install-login` to apply and save the mode for the current user without adding the graphical-login service.
 
 To persist the host window size, add the following to the local PowerShell launcher after it starts the QEMU process with `-PassThru`. The helper measures the visible Windows frame in physical pixels, including the title bar. GTK scales the guest viewport to fit that frame.
 
