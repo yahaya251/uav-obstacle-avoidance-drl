@@ -11,9 +11,9 @@ if not errorlevel 1 (
     set "pwsh=pwsh.exe"
     goto run
 )
-echo PowerShell 7 was not found. Install PowerShell 7 or set UAV_WINDOWS_PWSH.
-set "run_exit=1"
-goto finish
+call "%~dp0..\..\..\Setup-Windows.cmd" -Mode Tools
+if errorlevel 1 exit /b 1
+set "pwsh=%~dp0..\..\..\.windows\powershell\pwsh.exe"
 
 :run
 "%pwsh%" -NoLogo -NoProfile -File "%~dp0Run-Demonstration.ps1" %*

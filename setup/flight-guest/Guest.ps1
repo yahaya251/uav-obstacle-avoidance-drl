@@ -64,9 +64,19 @@ function Connect-FlightGuest([string]$Config) {
     Start-FlightGuest
     $deadline = [DateTime]::UtcNow.AddMinutes(5)
     $probe = 'test "$HOME" = /home/uav && grep -qa linux,dummy-virt /sys/firmware/devicetree/base/compatible && test -r uav_project/ros2_ws/install/setup.bash && test -x uav_project/src/PX4-Autopilot/build/px4_sitl_default/bin/px4 && test -x uav_project/install/xrce/bin/MicroXRCEAgent'
+    # An interrupted Windows installer can leave its systemd job running for hours.
+    # Only follow a local, pinned NoCloud guest with the expected installer marker.
+    $check = @'
+if test -f /var/lib/flight-seed && test "$(hostname)" = cleanarm && systemctl is-active --quiet flight-provision; then
+    echo "Ubuntu is installing flight dependencies. Waiting for provisioning to finish."
+    bash uav/setup/flight-guest/provision.sh follow || exit 42
+fi
+'@
+    $check = $check.Replace("`r",'') + "`n" + $probe
     do {
-        & ssh.exe -F $Config wia3002-ubuntu $probe
+        & ssh.exe -F $Config wia3002-ubuntu $check
         if (!$LASTEXITCODE) { return }
+        if ($LASTEXITCODE -eq 42) { throw 'Guest installation failed. Inspect ~/flight-install.log and re-run Install-CleanGuest.ps1 for this guest.' }
         if ($LASTEXITCODE -ne 255) { throw 'Guest check failed. Run bash setup/flight-guest/bootstrap.sh check on the project ARM QEMU desktop.' }
         if ([DateTime]::UtcNow -ge $deadline) { throw 'The pinned local simulation guest is unavailable. Verify the VM, identity and trusted host key.' }
         Start-Sleep -Seconds 3

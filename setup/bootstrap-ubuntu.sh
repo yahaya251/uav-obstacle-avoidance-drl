@@ -6,7 +6,8 @@ setup_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "$setup_dir/versions.env"
 mode="${1:-help}"
 usage() {
-  printf '%s\n' 'Usage: bash setup/bootstrap-ubuntu.sh {install|check}'
+  printf '%s\n' 'Usage: bash setup/bootstrap-ubuntu.sh {fetch|install|check}'
+  printf '%s\n' 'Optional fetch downloads the pinned Git sources only.'
   printf '%s\n' 'Use a dedicated Ubuntu 24.04 machine or VM and a fresh shell (no Python venv).'
   printf '%s\n' 'Overrides: UAV_SIM_DEPS, UAV_BUILD_JOBS, PX4_ROOT, PX4_MSGS_SETUP, XRCE_AGENT, XRCE_LIB_DIR, ROS_SETUP, UAV_XRCE_SOURCE.'
 }
@@ -14,7 +15,7 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $# -le 1 ]] || { usage >&2; exit 2; }
 case "$mode" in
   help|-h|--help) usage; exit 0;;
-  install|check) ;;
+  fetch|install|check) ;;
   *) usage >&2; exit 2;;
 esac
 [[ "$(uname -s)" == Linux && -r /etc/os-release ]] || die 'Use Ubuntu 24.04 directly or inside a VM.'
@@ -95,48 +96,64 @@ PY
     "$VERSION_ID" "$ROS_DISTRO" "$gz_versions" "$UAV_PX4_TAG" "$UAV_PX4_MSGS_TAG" "$UAV_XRCE_TAG"
 )
 
-if [[ "$mode" == install ]]; then
+fetch_sources() {
+  ensure_checkout https://github.com/eProsima/Micro-XRCE-DDS-Agent.git "$UAV_XRCE_TAG" "$xrce_source"
+  ensure_checkout https://github.com/PX4/px4_msgs.git "$UAV_PX4_MSGS_TAG" "$msgs"
+  ensure_checkout https://github.com/PX4/PX4-Autopilot.git "$UAV_PX4_TAG" "$px4"
+  git -C "$px4" submodule update --init --recursive --depth 1 --jobs "$jobs"
+}
+
+if [[ "$mode" == install || "$mode" == fetch ]]; then
   [[ "$EUID" -ne 0 ]] || die 'Run as a regular user with sudo access.'
   for var in PX4_ROOT PX4_MSGS_SETUP XRCE_AGENT XRCE_LIB_DIR ROS_SETUP UAV_XRCE_SOURCE; do
     [[ -z "${!var:-}" ]] || die "Unset $var for install. Use it only to check an existing installation."
   done
   mkdir -p "$deps" "$ros_ws/src"
+  if [[ "$mode" == fetch ]]; then
+    fetch_sources
+    exit 0
+  fi
   sudo apt-get update
   sudo apt-get install -y curl ca-certificates locales software-properties-common lsb-release wget git
   sudo locale-gen en_US.UTF-8
   export LANG=en_US.UTF-8
-  sudo add-apt-repository -y universe
+  if ! apt-cache policy | grep -E 'c=universe([, ]|$)' >/dev/null; then
+    sudo add-apt-repository -y universe
+  fi
   if ! dpkg-query -W -f='${Status}' ros2-apt-source 2>/dev/null | grep -q '^install ok installed$'; then
-    apt_tag="$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest |
-      /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
-    [[ "$apt_tag" =~ ^v?[0-9]+(\.[0-9]+)+$ ]] || die "Unexpected ROS apt-source release tag: $apt_tag"
+    apt_tag=1.3.0
     apt_tmp="$(mktemp -d)"
     trap 'rm -f -- "$apt_tmp/ros2-apt-source.deb"; rmdir -- "$apt_tmp"' EXIT
-    curl -fsSL "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$apt_tag/ros2-apt-source_${apt_tag}.noble_all.deb" -o "$apt_tmp/ros2-apt-source.deb"
-    sudo dpkg -i "$apt_tmp/ros2-apt-source.deb"
+    curl -fsSL --retry 3 "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$apt_tag/ros2-apt-source_${apt_tag}.noble_all.deb" -o "$apt_tmp/ros2-apt-source.deb"
+    printf '%s  %s\n' 'f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296' \
+      "$apt_tmp/ros2-apt-source.deb" | sha256sum -c -
+    sudo apt-get -o DPkg::Lock::Timeout=3600 install -y "$apt_tmp/ros2-apt-source.deb"
   fi
   sudo apt-get update
   sudo apt-get install -y "ros-$UAV_ROS_DISTRO-desktop" "ros-$UAV_ROS_DISTRO-ros-gz" ros-dev-tools \
+    "ros-$UAV_ROS_DISTRO-fastrtps" "ros-$UAV_ROS_DISTRO-fastcdr" libspdlog-dev \
     python3-pip python3-venv python3-numpy cmake build-essential bc cppzmq-dev libunwind-dev \
     xvfb xauth libgl1-mesa-dri
 
-  ensure_checkout https://github.com/PX4/PX4-Autopilot.git "$UAV_PX4_TAG" "$px4"
-  git -C "$px4" submodule update --init --recursive --depth 1
+  fetch_sources
   bash "$px4/Tools/setup/ubuntu.sh" --no-nuttx
   make -C "$px4" px4_sitl_default -j "$jobs"
 
-  ensure_checkout https://github.com/eProsima/Micro-XRCE-DDS-Agent.git "$UAV_XRCE_TAG" "$xrce_source"
-  cmake -S "$xrce_source" -B "$deps/agent-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$deps/xrce"
-  cmake --build "$deps/agent-build" --parallel "$jobs"
-  cmake --install "$deps/agent-build"
-
-  ensure_checkout https://github.com/PX4/px4_msgs.git "$UAV_PX4_MSGS_TAG" "$msgs"
   (
     set +u
     # shellcheck disable=SC1090
     source "$ros"
+    # Jazzy already provides the Fast DDS 2.14 and Fast CDR 2.2 APIs used by this agent.
+    # Build only the pinned agent and its XRCE client, avoiding duplicate DDS libraries.
+    cmake -S "$xrce_source" -B "$deps/agent-build" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="$deps/xrce" -DCMAKE_PREFIX_PATH="/opt/ros/$UAV_ROS_DISTRO" \
+      -DCMAKE_INSTALL_RPATH="/opt/ros/$UAV_ROS_DISTRO/lib" -DUAGENT_USE_SYSTEM_FASTDDS=ON \
+      -DUAGENT_USE_SYSTEM_FASTCDR=ON -DUAGENT_USE_SYSTEM_LOGGER=ON
+    cmake --build "$deps/agent-build" --parallel "$jobs"
+    cmake --install "$deps/agent-build"
     cd -- "$ros_ws"
-    PYTHONNOUSERSITE=1 colcon build --symlink-install
+    PYTHONNOUSERSITE=1 CMAKE_BUILD_PARALLEL_LEVEL="$jobs" MAKEFLAGS="-j$jobs" \
+      colcon build --symlink-install
   )
 fi
 version_report

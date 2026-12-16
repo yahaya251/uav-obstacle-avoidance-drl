@@ -5,17 +5,13 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from audit import read,sha,validate,load_isaac,require,STUDY
 base=Path(sys.argv[1]).resolve()
 winner=read(base/"winner.json")
-from audit import verify_selection
+from audit import verify_selection,split_results
 verify_selection(base,winner)
+episodes=load_isaac(base)
+split_results(base,episodes)
 if "scores" not in winner:
-    load_isaac(base)
     print("Verified the exported actor and recorded Isaac Lab evaluation inputs. Training archives are separate.")
     raise SystemExit(0)
-episodes=load_isaac(base)
-for method,groups in read(base/"isaac/manifest.json")["split_counts"].items():
-    for split,d in groups.items():
-        batch=[r for r in episodes if r["controller"]==method and r["split"]==split]
-        require(d["n"]==len(batch) and all(d[k]==sum(r[k] for r in batch) for k in ["success","collision","timeout"]),"Outcomes")
 print("Verified Isaac Lab, %d episodes and PPO seed %d"%(len(episodes),winner["seed"]))
 
 if (base/"sensitivity").is_dir():

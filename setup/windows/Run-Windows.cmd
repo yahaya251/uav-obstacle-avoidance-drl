@@ -4,10 +4,6 @@ set "pwsh=%UAV_WINDOWS_PWSH%"
 if defined pwsh if exist "%pwsh%" goto run
 set "pwsh=%~dp0..\..\.windows\powershell\pwsh.exe"
 if exist "%pwsh%" goto run
-if exist "%~dp0..\..\..\..\START_HERE.md" (
-    set "pwsh=%~dp0..\..\..\..\.windows\powershell\pwsh.exe"
-)
-if exist "%pwsh%" goto run
 set "pwsh=%ProgramFiles%\PowerShell\7\pwsh.exe"
 if exist "%pwsh%" goto run
 where.exe /q pwsh.exe
@@ -15,9 +11,9 @@ if not errorlevel 1 (
     set "pwsh=pwsh.exe"
     goto run
 )
-echo PowerShell 7 was not found. Place the portable version under .windows\powershell or install PowerShell 7.
-set "run_exit=1"
-goto finish
+call "%~dp0..\..\Setup-Windows.cmd" -Mode Tools
+if errorlevel 1 exit /b 1
+set "pwsh=%~dp0..\..\.windows\powershell\pwsh.exe"
 
 :run
 "%pwsh%" -NoLogo -NoProfile -File "%~dp0Run-Windows.ps1" %*

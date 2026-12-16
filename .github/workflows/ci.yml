@@ -67,3 +67,6 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or @($steps -match '^\d{2}  ').Count -ne 18) { throw 'Complete demonstration menu failed.' }
           $env:PYTHONPATH = Join-Path (Get-Location) 'isaac_lab'
           .\.venv-planar\Scripts\python.exe -m unittest discover -s isaac_lab/tests -v
+      - name: Check both launcher menus and the recorded flight workflows
+        shell: pwsh
+        run: .\setup\windows\Test-Launchers.ps1

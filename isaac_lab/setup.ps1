@@ -6,15 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $runArguments = $args
 $repo = Split-Path -Parent $PSScriptRoot
-$repoParent = Split-Path -Parent $repo
-$runtimeHome = $repo
-if ((Split-Path -Leaf $repoParent) -eq 'github') {
-    $workspace = Split-Path -Parent $repoParent
-    if ($workspace -and (Test-Path -LiteralPath (Join-Path $workspace 'START_HERE.md') -PathType Leaf)) {
-        $runtimeHome = $workspace
-    }
-}
-$runtime = Join-Path $runtimeHome '.windows'
+$runtime = Join-Path $repo '.windows'
 $venv = Join-Path $runtime 'isaac'
 if ($env:UAV_ISAAC_VENV) {
     $venv = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:UAV_ISAAC_VENV)

@@ -8,7 +8,7 @@ CROSS=STUDY.parent/"CrossSim"
 sys.path[:0]=[str(STUDY/"Sim"),str(STUDY/"Policy"),str(CROSS/"Policy"),str(ROOT/"isaac_lab")]
 import controller,frozen,approach
 import numpy as np
-from escape_protocol import exit_plane,exited
+from escape_protocol import counts,exit_plane,exited
 from select_model import validate
 read=lambda p:json.loads(p.read_bytes())
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
@@ -272,6 +272,25 @@ def verify_selection(base,winner):
     require(winner["trainer_adapter_sha256"]==sha(STUDY/"Policy/train.py") and winner["protocol_sha256"]==sha(STUDY/"Protocol.json"),"Protocol changed")
     require(sha(base/"actor_v2.json")==winner["actor_sha256"] and sha(base/f"seed{winner['seed']}/ppo.zip")==winner["model_sha256"],"Selected weights changed")
 
+def split_results(base, episodes):
+    """Recompute outcomes from validated traces, including the exported actor path."""
+    manifest = read(base / "isaac/manifest.json")
+    groups = read(base / "isaac/layouts.json")
+    result = {}
+    for method in ("APF", "PPO-v1", "PPO"):
+        result[method] = {}
+        for split, layouts in groups.items():
+            rows = [r for r in episodes if r["controller"] == method and r["split"] == split]
+            require(len(rows) == len(layouts) and {r["layout_id"] for r in rows} == {r["id"] for r in layouts},
+                    "Incomplete Isaac controller / layout matrix")
+            # Portable paths omit redundant family labels. Recover them from the verified layouts.
+            families = {r["id"]: r["family"] for r in layouts}
+            result[method][split] = counts([dict(r, family=families[r["layout_id"]]) for r in rows])
+    if not manifest.get("replay") or "split_counts" in manifest:
+        require(manifest.get("split_counts") == result, "Incorrect Isaac outcome counts")
+    return result
+
+
 def build(base,locations,transfer=False):
     index=base/"Transfer" if transfer else base
     winner=read(base/"winner.json")
@@ -306,7 +325,7 @@ def build(base,locations,transfer=False):
     return dict(verified=True,profile="transfer" if transfer else "registered",
         transfer_plan=sha(STUDY/"Transfer.json") if transfer else None,integration_pass=len(accepted),incidents=incidents,impact_review=sha(STUDY/"ImpactReview.json"),amendment=sha(STUDY/"Measurement.json"),frames="Gazebo ENU metres, times relative to navigation",layouts=[BANK[k] for k in ORDER],
         winner=winner,flights=sessions,isaac=[e for e in episodes if e["split"]=="paired"],
-        splits=read(base/"isaac/manifest.json")["split_counts"])
+        splits=split_results(base, episodes))
 
 if __name__=="__main__":
     b=Path(sys.argv[1]).resolve()

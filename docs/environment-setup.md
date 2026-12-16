@@ -16,17 +16,28 @@ The main environment pins are in [`setup/versions.env`](../setup/versions.env). 
 
 ## Native Windows
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) or set `UAV_UV` to a portable `uv.exe`. In PowerShell 7, open the repository root and run the commands below.
+Start from a short writable path on x64 Windows. Keep the whole checkout together. The batch installer uses built-in Windows PowerShell and curl to fetch the pinned portable PowerShell and uv archives, verifies their SHA-256 hashes and installs them under this checkout. It does not change the system PATH. A working NVIDIA driver and the Windows OpenSSH client are needed for the full simulation.
 
 ```powershell
-.\setup\planar.ps1 setup
-.\setup\planar.ps1 core
-.\setup\planar.ps1 smoke
+git clone https://github.com/yahaya251/uav-obstacle-avoidance-drl.git uav
+cd uav
+.\Setup-Windows.cmd -Mode Full -Ubuntu -QGroundControl
+.\Setup-Windows.cmd -Mode Check
+.\Check-Project.cmd -NonInteractive
+```
+
+Omit `-Ubuntu` for a Windows-only installation. Omit `-QGroundControl` to skip the optional ground station. Use `-Mode Replay` instead of `Full` for planar tests and recorded flights without Kit. Use `-Mode Tools` for the two utilities alone. For an existing installation use `-Mode Check` to check both the CPU and CUDA environments without installing. The simulation license prompt applies at launch. Confirm only if you agree.
+
+Windows stores its CPU environment in `.venv-planar`, the CUDA environment in `.windows/isaac`, and Kit, Warp and package caches in `.windows`. The guest defaults to `.windows/ubuntu-qemu`. The scripts do not search a parent academic workspace for runtimes. Set explicit overrides only when required. To use a separate simulated machine, set `UAV_GUEST_HOME` to its absolute local path in the launching shell, before setup and every subsequent run. Keep the host's loopback port 25196 available for that guest.
+
+```powershell
+.\.windows\powershell\pwsh.exe -NoProfile -File setup\planar.ps1 core
+.\.windows\powershell\pwsh.exe -NoProfile -File setup\planar.ps1 smoke
 ```
 
 The planar runner installs the pinned CPU benchmark into `.venv-planar` and saves verified results and plots under `runs`. You can use `exploratory` and `confirmation` independently, or `full` for setup and all profiles. Set `UAV_PLANAR_VENV` or `UAV_PLANAR_RUNS` to change those paths.
 
-On an RTX workstation, use the [native Windows Isaac Lab setup](../isaac_lab/README.md#install-and-run-on-windows) for the parallel simulator. In a standalone clone, `.windows` holds the managed Python, package cache, CUDA environment, and portable Kit files. Inside the WIA3002 layout, the launchers use the shared `WIA3002/.windows` runtime. Windows GitHub Actions validates the planar workflow and the tensor math on CPU. Run the Isaac Lab smoke command locally to verify Kit and RTX.
+On an RTX workstation, use the [native Windows Isaac Lab setup](../isaac_lab/README.md#install-and-run-on-windows) for the parallel simulator. Windows GitHub Actions validates the planar workflow and the tensor math on CPU. Run the Isaac Lab smoke command locally to verify Kit and RTX.
 
 Use the Ubuntu setup below for ROS 2, Gazebo, PX4, and the passive telemetry monitor.
 
@@ -58,6 +69,16 @@ bash setup/planar.sh smoke
 Use `bash setup/planar.sh exploratory` and `bash setup/planar.sh confirmation` for individual profiles. `bash setup/planar.sh full` sets up the benchmark environment, then runs the core checks and all three profiles. Training is CPU-based; the confirmation profile takes longer than smoke.
 
 ## Create an Ubuntu guest on Apple Silicon
+
+The Mac launcher creates a dedicated guest for passive simulation. The first successful prepare installs the Ubuntu dependencies in a new guest. Rerun prepare after a failed installation. Existing guests are left in control of their own package installation.
+
+```bash
+brew install lima
+./setup/macos/start.command prepare
+./setup/macos/start.command preflight
+```
+
+To install missing dependencies in an existing prepared guest, run `limactl shell --workdir=/ uav-nav bash -c 'bash ~/uav-nav-runtime/current/project/setup/bootstrap-ubuntu.sh install'`. For a manual setup, follow the alternative below in a separate environment.
 
 Install [Lima](https://lima-vm.io/docs/installation/) and create a guest from the checked-in configuration. It allocates six virtual CPUs, 8 GiB of memory, and 60 GiB of disk space. It does not mount the Mac checkout; clone separately inside the guest.
 
