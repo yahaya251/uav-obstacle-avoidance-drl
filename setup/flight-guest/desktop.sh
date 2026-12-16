@@ -25,7 +25,7 @@ install_packages() {
     sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get -o DPkg::Lock::Timeout=3600 \
         -y --no-install-recommends install "$@"
 }
-install_packages xserver-xorg-core xserver-xorg-input-libinput x11-xserver-utils xauth xinit \
+install_packages xserver-xorg-core xserver-xorg-input-libinput x11-xserver-utils x11-utils xauth xinit \
     dbus-x11 dbus-user-session at-spi2-core adwaita-icon-theme fonts-dejavu-core fonts-liberation \
     xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfce4-terminal \
     thunar gvfs gvfs-daemons xdg-utils xdg-user-dirs desktop-file-utils libgl1-mesa-dri

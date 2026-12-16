@@ -171,8 +171,14 @@ load_desktop_session() {
         ;;
     esac
   done < <(systemctl --user show-environment)
+  # LightDM can finish logging in before XFCE imports DISPLAY into systemd.
+  if [[ -f /var/lib/flight-seed && -S /tmp/.X11-unix/X0 && -r "$HOME/.Xauthority" ]]; then
+    export DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+    export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-XFCE}"
+  fi
   if [[ ! "${DISPLAY:-}" =~ ^:[0-9]+(\.[0-9]+)?$ ]] ||
-      { command -v xdpyinfo >/dev/null && ! xdpyinfo >/dev/null 2>&1; }; then
+      { command -v xdpyinfo >/dev/null && ! xdpyinfo >/dev/null 2>&1; } ||
+      { ! command -v xdpyinfo >/dev/null && command -v xrandr >/dev/null && ! xrandr --current >/dev/null 2>&1; }; then
     echo 'A local Ubuntu graphical session with an X11 display is required.' >&2
     return 1
   fi
@@ -189,12 +195,36 @@ launch_in_desktop() {
     "${environment[@]}" "$@"
 }
 
-gazebo_window_visible() {
-  if command -v xwininfo >/dev/null; then
-    xwininfo -root -tree 2>/dev/null | grep -Eq '"Gazebo Sim"|"Gazebo GUI"'
-  else
-    pgrep -u "$UID" -f '(^|[ /])gz sim -g --render-engine-gui ogre$' >/dev/null
+passive_viewer_pid() {
+  local pid="$1" run="$2"
+  [[ "$pid" =~ ^[0-9]+$ && -O "/proc/$pid" ]] &&
+    grep -Fzxq -- "UAV_PASSIVE_VIEWER=$run" "/proc/$pid/environ" 2>/dev/null
+}
+
+desktop_window_visible() {
+  local kind="$1" run="${2:-}" listing window properties pid
+  if command -v xprop >/dev/null; then
+    listing="$(xprop -root _NET_CLIENT_LIST 2>/dev/null)" || return 1
+    for window in ${listing//,/ }; do
+      [[ "$window" =~ ^0x[[:xdigit:]]+$ ]] || continue
+      properties="$(xprop -id "$window" _NET_WM_PID _NET_WM_NAME WM_NAME WM_CLASS 2>/dev/null)" || continue
+      if [[ "$kind" == dashboard ]]; then
+        if [[ "$properties" == *"Live UAV Monitoring"* ]]; then return 0; fi
+      elif [[ "$properties" == *Gazebo* && "$properties" =~ _NET_WM_PID[^=]*=[[:space:]]*([0-9]+) ]]; then
+        if passive_viewer_pid "${BASH_REMATCH[1]}" "$run"; then return 0; fi
+      fi
+    done
+  elif [[ "$kind" == gazebo ]]; then
+    # Minimal XFCE images may have xrandr but no xprop. Match the exact
+    # managed process, never a simultaneous recorded-flight Gazebo viewer.
+    while read -r pid; do
+      if passive_viewer_pid "$pid" "$run"; then
+        printf '%s\n' 'Matched the passive viewer process. Install x11-utils to check its window.' >&2
+        return 0
+      fi
+    done < <(pgrep -u "$UID" -f 'gz|ruby')
   fi
+  return 1
 }
 
 ensure_gazebo_viewer() {
@@ -206,8 +236,8 @@ ensure_gazebo_viewer() {
   read -r started _ < /proc/uptime || return 1
   started=${started%%.*}
   if run="$(bash "$entrypoint" active-run)"; then
-    if gazebo_window_visible; then
-      printf 'Reusing the running simulator and Gazebo window: %s\n' "$run"
+    if desktop_window_visible gazebo "$run"; then
+      printf 'Reusing the running simulator and Gazebo viewer: %s\n' "$run"
       return 0
     fi
     if ! systemctl --user is-active --quiet "$unit"; then
@@ -221,8 +251,8 @@ ensure_gazebo_viewer() {
   fi
 
   while read -r now _ < /proc/uptime && (( ${now%%.*} - started < 240 )); do
-    if run="$(bash "$entrypoint" active-run)" && gazebo_window_visible; then
-      printf 'Gazebo is open. Active run: %s\n' "$run"
+    if run="$(bash "$entrypoint" active-run)" && desktop_window_visible gazebo "$run"; then
+      printf 'Gazebo viewer started. Active run: %s\n' "$run"
       return 0
     fi
     if ! systemctl --user is-active --quiet "$unit"; then break; fi
@@ -286,7 +316,9 @@ record_live_check() (
 )
 
 live_checks() {
-  local check scan result=0
+  local check scan result=0 UAV_EXPECTED_RUN
+  UAV_EXPECTED_RUN="$(bash "$entrypoint" active-run)" || return 1
+  export UAV_EXPECTED_RUN
   record_live_check check & check=$!
   record_live_check scan & scan=$!
   wait "$check" || result=$?
@@ -319,6 +351,10 @@ open_demo_window() {
   if [[ "$1" == dashboard ]] && ! bash "$entrypoint" active-run >/dev/null; then
     echo 'Start the managed simulator before opening the live dashboard.' >&2
     return 1
+  fi
+  if [[ "$1" == dashboard ]] && desktop_window_visible dashboard; then
+    printf '%s\n' 'Reusing the live UAV dashboard.'
+    return 0
   fi
   launch_in_desktop /bin/bash "$entrypoint" "$1" || return
   if [[ "$1" == dashboard ]]; then

@@ -11,9 +11,14 @@ def live(dest,bank):
 def clip(r):
     tr=r["trace"]
     begin=next(t[0] for t in tr if t[3]>.08)-1.
-    end=r["disarm_s"]+1.5
+    stopped=r["disarm_s"] is None
+    if stopped:
+        assert r["outcome"]=="collision" and not r["integration_pass"]
+    end=tr[-1][0] if stopped else r["disarm_s"]+1.5
     points=[t[:4]+t[-2:] for t in tr if begin<=t[0]<=end]
-    assert points[0][0]<0<r["nav_s"]<points[-1][0]
+    assert points[0][0]<0<r["nav_s"]
+    # Timestamps are rounded to four decimals. The terminal sample can be the last one.
+    assert r["nav_s"]<points[-1][0] or (stopped and abs(points[-1][0]-r["nav_s"])<=.0001)
     assert len(points)>100 and all(len(t)==6 and 0<t[-2]<30 for t in points)
     assert all(t[0]<=u[0] for t,u in zip(points,points[1:]))
     return dict(trace=points,**{n:r[n] for n in ("layout","method","nav_s","outcome","disarm_s","contact_nav_s","decision_count","contacts","integration_pass")})

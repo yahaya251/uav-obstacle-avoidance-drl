@@ -2,6 +2,16 @@
 
 Use a separate clone for each machine. Copying a virtual environment, a guest disk or a private SSH identity from another installation can invalidate the test. Keep the checkout on a local disk and preserve its directory structure.
 
+Use a fresh study name when the simulation harness changes. Keep prior captures with the code that generated them.
+
+The Gazebo and browser comparisons start at navigation. Each vehicle stops at its measured endpoint while the other vehicle finishes. Compare arrivals, collisions, 24 s timeouts, navigation time, path length and U-trap exit time. Select **Full flight** in the 3D review to inspect the captured stages around the navigation segment. The live telemetry monitor remains untrimmed.
+
+Each Gazebo arena has a 12 m square interior. Four overlapping, 2 m thick collision walls rise to 9.5 m and extend into the floor. The scoring boundary stays at 5.8 m from the center on each axis. The replay shows lower rails for visibility. Replays never send commands.
+
+Navigation outcomes and flight integration are scored separately. A collision remains a failed navigation attempt regardless of subsequent recovery. If the simulator stops after a measured collision, the audit checks the original Gazebo poses and contacts, ROS 2 decisions, PX4 acknowledgements, ULog and stop reason. A verified collision with an incomplete recovery has `integration_pass=false` and an unconfirmed disarm has `disarm_s=null`. Neither counts as a complete flight. Stops without complete navigation evidence are rejected.
+
+The simulator stops if a model leaves the room or exceeds the height limits. After a collision the landing request follows a 0.15 s brake. Landing has an 18 s simulation deadline. A tipped, disarmed vehicle goes to contact review after 3 s. If contact precedes its matching pose callback, the audit accepts only the next native pose within 8 ms and before the first braking sample. It records the measured offset.
+
 ## Windows 11 x64
 
 Start in Command Prompt with Git available. For a fresh full simulation use a supported RTX driver, a working Windows OpenSSH client, a fast local disk and sufficient memory for the host and a 16 GiB guest. QEMU uses software emulation. Compiling PX4 and the ROS workspace on first boot can take hours. Leave the QEMU window open. The account inside this disposable guest uses local automatic login. Keep the generated private keys, seed image and virtual disk private.

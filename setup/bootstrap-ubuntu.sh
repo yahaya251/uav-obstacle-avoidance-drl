@@ -67,7 +67,9 @@ version_report() (
   # Verify both source and CLI so a missing shared library cannot pass the tag check.
   if [[ "$agent" -ef "$deps/xrce/bin/MicroXRCEAgent" || -n "${UAV_XRCE_SOURCE:-}" ]]; then
     validate_tag "$xrce_source" "$UAV_XRCE_TAG"
-    agent_version="$(LD_LIBRARY_PATH="$agent_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" timeout 15s "$agent" -h 2>&1 || true)"
+    # The help text contains NUL bytes in the transport examples. Strip them before Bash captures it.
+    agent_version="$(LD_LIBRARY_PATH="$agent_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+      timeout 15s "$agent" -h 2>&1 | tr -d '\000' || true)"
     [[ "$agent_version" == *MicroXRCEAgent*udp4* ]] || die "XRCE agent did not return its usage: $agent_version"
   else
     agent_version="$(LD_LIBRARY_PATH="$agent_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" timeout 15s "$agent" --version 2>&1 || true)"

@@ -49,9 +49,15 @@ def world():
     link=ET.SubElement(board,"link",name="arena")
     w.remove(w.find("model[@name='ground_plane']"))
     solid(link,"floor",(0,0,-.05),".12 .2 .29 1",size="12.12 12.12 0.10",collision=True)
+    # Keep the floor sensor at z=0 and extend the slab underneath the walls.
+    floor=link.find("collision[@name='floor']")
+    floor.find("pose").text="0 0 -1 0 0 0"
+    floor.find("geometry/box/size").text="20 20 2"
+    # Each inner face stays at +/-6 m. Overlap the corners and the slab.
+    # The collision solid extends above the vertical simulation limit.
     for j,s in enumerate((-1,1)):
-        solid(link,f"edge_x{j}",(6.05*s,0,1.25),".3 .5 .6 1",size=".1 12 2.5",collision=True)
-        solid(link,f"edge_y{j}",(0,6.05*s,1.25),".3 .5 .6 1",size="12 .1 2.5",collision=True)
+        solid(link,f"edge_x{j}",(7*s,0,4.5),".3 .5 .6 1",size="2 16 10",collision=True)
+        solid(link,f"edge_y{j}",(0,7*s,4.5),".3 .5 .6 1",size="16 2 10",collision=True)
     for j,(x,y,r) in enumerate(layout["obstacles"]):
         solid(link,f"post{j}",(x,y,1.25),".99 .47 .11 1",radius=r,height=2.5,collision=True)
     solid(link,"goal",(*layout["goal"],.015),".11 .94 .40 1",radius=.35,height=.02)

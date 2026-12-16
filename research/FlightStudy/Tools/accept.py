@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys,json
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from audit import ORDER,inspect,impact_candidate
+from audit import ORDER,STUDY,inspect,impact_candidate,read,sha
 base=Path(sys.argv[1]).resolve()
 if base.parent!=Path(__file__).resolve().parents[1]/"Runs":raise ValueError("Expected study folder")
 plan=[k+"+"+m for k in ORDER for m in ("APF","PPO")]+[k+"+PPO-v1" for k in ORDER[-2:]]
@@ -12,6 +12,11 @@ good={}
 invalid=[]
 incidents=[]
 probes=[]
+def check_world(digest):
+    if "--missing" in sys.argv and digest!=sha(STUDY/"Sim/harness.py"):
+        raise ValueError("Gazebo world generator changed. Preserve the earlier captures and use a new study name.")
+if transfer and (base/"study.json").exists():
+    check_world(read(base/"study.json")["flights"][0]["stack"]["harness.py"])
 for batch in sorted(index.iterdir(),key=lambda x:x.stat().st_mtime):
     if not batch.is_dir() or not (batch/"jobs.json").is_file():continue
     for name in json.loads((batch/"jobs.json").read_bytes()):
@@ -23,6 +28,9 @@ for batch in sorted(index.iterdir(),key=lambda x:x.stat().st_mtime):
         if not transfer and batch.name in ("pilot","primary","recovery","prewarm") and base.name=="study01":
             probes.append(dict(path=tag,valid_at_capture=accepted))
             continue
+        session=path/"capture/session.json"
+        if session.is_file():
+            check_world(read(session)["files"]["harness.py"])
         if not accepted:
             invalid.append(tag)
             if not impact_candidate(path):continue

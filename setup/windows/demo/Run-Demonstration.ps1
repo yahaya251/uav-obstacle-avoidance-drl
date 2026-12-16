@@ -214,6 +214,9 @@ function Initialize-GuestConnection {
         throw 'The explicit Windows workspace does not contain Run-Ubuntu-GUI.cmd. Omit -WorkspaceWindowsDirectory for a standalone guest.'
     }
     $guestDirectory = Join-Path $windows 'Runtime\ubuntu-qemu'
+    if ($guestDirectory -match '[\x00-\x1f"%$]' -or $guestDirectory -match '^[\\/]{2}') {
+        throw 'Use a local workspace path without SSH expansion characters.'
+    }
     $identity = Join-Path $guestDirectory 'guest-identity'
     $knownHosts = Join-Path $guestDirectory 'known_hosts'
     foreach ($file in $identity, $knownHosts) {
@@ -230,6 +233,9 @@ Host wia3002-ubuntu
     UserKnownHostsFile "$knownHosts"
     GlobalKnownHostsFile none
     StrictHostKeyChecking yes
+    UpdateHostKeys no
+    ClearAllForwardings yes
+    ForwardAgent no
     IdentitiesOnly yes
     BatchMode yes
     ConnectTimeout 4
@@ -241,7 +247,7 @@ Host wia3002-ubuntu
     Write-Host 'Waiting for Ubuntu SSH. Sign in on the Ubuntu desktop if prompted.'
     $deadline = [DateTimeOffset]::Now.AddMinutes(4)
     do {
-        $probe = & $script:ssh -F $config wia3002-ubuntu 'test -r "$HOME/uav-nav-runtime/current/ubuntu-start.sh" && printf ready' 2>&1
+        $probe = & $script:ssh -n -T -F $config wia3002-ubuntu 'test -r "$HOME/uav-nav-runtime/current/ubuntu-start.sh" && printf ready' 2>&1
         if ($LASTEXITCODE -eq 0 -and ($probe -join "`n").Trim() -eq 'ready') { break }
         if ([DateTimeOffset]::Now -ge $deadline) { throw "Ubuntu SSH or the managed project did not become ready. Last response: $probe" }
         Start-Sleep -Seconds 3
@@ -250,7 +256,7 @@ Host wia3002-ubuntu
 }
 
 function Invoke-GuestCommand([string]$Command) {
-    & $script:ssh -F $script:sshConfig wia3002-ubuntu $Command | ForEach-Object { Write-Host $_ }
+    & $script:ssh -n -T -F $script:sshConfig wia3002-ubuntu $Command | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "Ubuntu command failed (exit $LASTEXITCODE): $Command" }
 }
 
@@ -300,22 +306,28 @@ function Update-GuestLaunchers {
         $guestDeployment = Join-Path $PSScriptRoot 'Install-Passive-Guest.sh'
         $deployArgs = "$bundle $((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant())"
     }
-    & $scp -F $script:sshConfig $archive "wia3002-ubuntu:uav-nav-runtime/$bundle"
+    & $scp -B -F $script:sshConfig $archive "wia3002-ubuntu:uav-nav-runtime/$bundle"
     if ($LASTEXITCODE -ne 0) { throw 'Could not transfer the Ubuntu launcher archive over verified SSH.' }
+    # Only the installer reads stdin. Interactive menus retain their own input.
     Get-Content -LiteralPath $guestDeployment -Raw |
-        & $script:ssh -F $script:sshConfig wia3002-ubuntu "tr -d '\r' | bash -s -- $deployArgs" |
+        & $script:ssh -T -F $script:sshConfig wia3002-ubuntu "tr -d '\r' | bash -s -- $deployArgs" |
         ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the Ubuntu English desktop launchers.' }
 }
 
 function Open-UbuntuDesktop {
-    if ($script:GuestPrepared) { return }
+    if ($script:GuestPrepared) {
+        $null = & $script:ssh -n -T -F $script:sshConfig wia3002-ubuntu "$guestShell demo-ready" 2>&1
+        if ($LASTEXITCODE -eq 0) { return }
+        $script:GuestPrepared = $false
+        $script:sshConfig = $null
+    }
     Initialize-GuestConnection
     Update-GuestLaunchers
     Write-Host 'Waiting for the Ubuntu graphical session.'
     $deadline = [DateTimeOffset]::Now.AddMinutes(4)
     do {
-        $probe = & $script:ssh -F $script:sshConfig wia3002-ubuntu "$guestShell demo-ready" 2>&1
+        $probe = & $script:ssh -n -T -F $script:sshConfig wia3002-ubuntu "$guestShell demo-ready" 2>&1
         if ($LASTEXITCODE -eq 0) { Write-Host ($probe -join "`n"); break }
         if ([DateTimeOffset]::Now -ge $deadline) { throw "Ubuntu graphical desktop did not become ready. Last response: $probe" }
         Start-Sleep -Seconds 4

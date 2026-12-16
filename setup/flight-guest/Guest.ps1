@@ -73,9 +73,22 @@ function Connect-FlightGuest([string]$Config) {
     # An interrupted Windows installer can leave its systemd job running for hours.
     # Only follow a local, pinned NoCloud guest with the expected installer marker.
     $check = @'
-if test -f /var/lib/flight-seed && test "$(hostname)" = cleanarm && systemctl is-active --quiet flight-provision; then
-    echo "Ubuntu is installing flight dependencies. Waiting for provisioning to finish."
-    bash uav/setup/flight-guest/provision.sh follow || exit 42
+if test -f /var/lib/flight-seed && test "$(hostname)" = cleanarm; then
+    if systemctl is-active --quiet flight-provision; then
+        echo "Ubuntu is installing flight dependencies. Waiting for provisioning to finish."
+        bash uav/setup/flight-guest/provision.sh follow || exit 42
+    fi
+    # On cold boots SSH can accept connections before the automatic XFCE session exists.
+    if test -f "$HOME/.flight-install-complete"; then
+        remaining=60
+        until pgrep -u uav -x xfdesktop >/dev/null && test -S "/run/user/$(id -u)/bus" &&
+              DISPLAY=:0 XAUTHORITY="$HOME/.Xauthority" xrandr --current >/dev/null 2>&1; do
+            if test "$remaining" -eq 60; then echo "Waiting for the Ubuntu desktop to start."; fi
+            test "$remaining" -gt 0 || exit 43
+            remaining=$((remaining-1))
+            sleep 2
+        done
+    fi
 fi
 '@
     $check = $check.Replace("`r",'') + "`n" + $probe
@@ -83,6 +96,7 @@ fi
         & ssh.exe -F $Config wia3002-ubuntu $check
         if (!$LASTEXITCODE) { return }
         if ($LASTEXITCODE -eq 42) { throw 'Guest installation failed. Inspect ~/flight-install.log and re-run Install-CleanGuest.ps1 for this guest.' }
+        if ($LASTEXITCODE -eq 43) { throw 'Ubuntu is reachable but its graphical session is unavailable. Check LightDM and the local XFCE session in the guest.' }
         if ($LASTEXITCODE -ne 255) { throw 'Guest check failed. Run bash setup/flight-guest/bootstrap.sh check on the project ARM QEMU desktop.' }
         if ([DateTime]::UtcNow -ge $deadline) { throw 'The pinned local simulation guest is unavailable. Verify the VM, identity and trusted host key.' }
         Start-Sleep -Seconds 3

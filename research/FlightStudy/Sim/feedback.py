@@ -132,6 +132,7 @@ phase="ready"
 origin=goal=zero=None
 last_sent=last_status=last_command=0.
 first=settled=None
+landing_start=tipped_since=None
 count=0
 ff=(0.,0.)
 trial_start=nav_start=last_decision=None
@@ -160,6 +161,12 @@ try:
         # Check low-rate events on the same Gazebo clock as the flight.
         # Keep real-time watchdogs for a stopped world or lost publisher.
         g=pose
+        # End only this isolated world if the simulated model tunnels through
+        # a solid. Check Gazebo's pose even during landing or a ROS delay.
+        if g is not None and (not all(map(math.isfinite,g[1:4])) or
+                              max(abs(g[1]),abs(g[2]))>6.0 or not -.2<=g[3]<=3.8):
+            log("unrecovered_stop",reason="outside_arena",phase=phase)
+            raise RuntimeError("Simulation stopped at the arena boundary")
         missing=[k for k in ("status","est","touch") if k not in latest or k not in received_at]
         if g is None or now-g[4]>3.0:
             missing.append("pose")
@@ -271,8 +278,6 @@ try:
         elif phase in ("climb","nav","brake"):
             if not off or not armed or s.failsafe:
                 raise RuntimeError("Lost Offboard, arm or valid state")
-            if max(map(abs,g[1:3]))>6.2 or g[3]>3.8:
-                raise RuntimeError("Unexpected simulator excursion")
             if phase=="climb":
                 if t-first>26.: raise RuntimeError("Climb timeout")
                 if (math.dist(current,goal)<.16 and math.hypot(*vel)<.19 and not touch.landed
@@ -286,11 +291,12 @@ try:
             elif phase=="nav" and outcome:
                 phase="brake"
                 first=t
-            elif phase=="brake" and t-first>1.6:
+            elif phase=="brake" and t-first>(.15 if outcome=="collision" else 1.6):
                 phase="land"
                 send(LAND)
                 last_command=now
         elif phase=="land":
+            if landing_start is None: landing_start=t
             if off and armed and now-last_command>2.:
                 send(LAND)
                 last_command=now
@@ -303,6 +309,18 @@ try:
                     wall_elapsed_s=round(now-t0,3))
                 (OUT/"result.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
                 break
+            # An overturned model cannot return to its launch height after
+            # disarming. Keep evidence for the independent contact audit.
+            if outcome=="collision" and touch.landed and not armed and LAND in acked:
+                if tipped_since is None: tipped_since=t
+                if t-tipped_since>=3.0:
+                    log("recovery_stopped",reason="tipped",altitude_m=g[3])
+                    raise RuntimeError("Recovery stopped after disarmed impact")
+            else:
+                tipped_since=None
+            if t-landing_start>=18.0:
+                log("unrecovered_stop",reason="landing_deadline",phase=phase)
+                raise RuntimeError("Landing incomplete after 18 simulation seconds")
 finally:
     out.close()
     decisions.close()

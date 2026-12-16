@@ -9,6 +9,14 @@ log="$HOME/flight-install.log"
 ok="$HOME/.flight-install-complete"
 unit=flight-provision
 running() { systemctl is-active --quiet "$unit"; }
+overlay_progress() {
+    # Individual ROS generators can run for many minutes before CMake advances.
+    local dir="$HOME/.local/share/uav-nav-sim/ros_ws/build/px4_msgs"
+    [[ -d "$dir" ]] || return 0
+    find "$dir" -ignore_readdir_race -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.o' \) -printf '%f\n' |
+        awk '/\.o$/ {objects++; next} {headers++}
+             END {printf "ROS px4_msgs has %d headers and %d object files.\n", headers, objects}' || true
+}
 case "${1:-}" in
     start)
         if running; then
@@ -25,6 +33,7 @@ case "${1:-}" in
         if [[ $1 == status ]]; then
             [[ ! -f "$log" ]] || tail -n 12 "$log"
             if running; then
+                overlay_progress
                 echo 'Installation still running.'
             elif [[ -f "$ok" ]]; then
                 echo 'Installation finished.'
@@ -35,7 +44,16 @@ case "${1:-}" in
             exit 0
         fi
         next=1
+        report_at=0
+        if [[ -f "$log" ]]; then
+            count=$(wc -l < "$log")
+            if (( count > 12 )); then next=$((count-11)); fi
+        fi
         while running; do
+            if (( SECONDS >= report_at )); then
+                overlay_progress
+                report_at=$((SECONDS+60))
+            fi
             if [[ -f "$log" ]]; then
                 count=$(wc -l < "$log")
                 if (( count >= next )); then
