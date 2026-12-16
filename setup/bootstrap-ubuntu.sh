@@ -63,10 +63,16 @@ version_report() (
   local overlay_ws agent_version
   overlay_ws="$(cd -- "$(dirname -- "$overlay")/.." && pwd -P)"
   validate_tag "$overlay_ws/src/px4_msgs" "$UAV_PX4_MSGS_TAG"
-  agent_version="$(LD_LIBRARY_PATH="$agent_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" timeout 5s "$agent" --version 2>&1 || true)"
-  # v2.4.3 entrypoints may lack --version; verify the source tag as a fallback for managed installations.
-  if [[ "$agent_version" != *"${UAV_XRCE_TAG#v}"* ]]; then
+  # Agent 2.4.3 has no --version and prints valid -h usage with exit status 1.
+  # Verify both source and CLI so a missing shared library cannot pass the tag check.
+  if [[ "$agent" -ef "$deps/xrce/bin/MicroXRCEAgent" || -n "${UAV_XRCE_SOURCE:-}" ]]; then
     validate_tag "$xrce_source" "$UAV_XRCE_TAG"
+    agent_version="$(LD_LIBRARY_PATH="$agent_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" timeout 15s "$agent" -h 2>&1 || true)"
+    [[ "$agent_version" == *MicroXRCEAgent*udp4* ]] || die "XRCE agent did not return its usage: $agent_version"
+  else
+    agent_version="$(LD_LIBRARY_PATH="$agent_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" timeout 15s "$agent" --version 2>&1 || true)"
+    [[ "$agent_version" == *"${UAV_XRCE_TAG#v}"* ]] ||
+      die 'Set UAV_XRCE_SOURCE to the pinned source tree for an agent without --version.'
   fi
   set +u
   # shellcheck disable=SC1090
@@ -139,12 +145,21 @@ if [[ "$mode" == install || "$mode" == fetch ]]; then
   fi
   sudo apt-get update
   install_packages "ros-$UAV_ROS_DISTRO-desktop" "ros-$UAV_ROS_DISTRO-ros-gz" ros-dev-tools \
-    "ros-$UAV_ROS_DISTRO-fastrtps" "ros-$UAV_ROS_DISTRO-fastcdr" libspdlog-dev \
+    "ros-$UAV_ROS_DISTRO-fastrtps" "ros-$UAV_ROS_DISTRO-fastcdr" \
     python3-pip python3-venv python3-numpy cmake build-essential bc cppzmq-dev libunwind-dev \
     xvfb xauth libgl1-mesa-dri
 
   fetch_sources
-  bash "$px4/Tools/setup/ubuntu.sh" --no-nuttx
+  export PATH="$HOME/.local/bin:$PATH"
+  (
+    # PX4's broad pandas requirement otherwise selects NumPy 2, which breaks
+    # Noble's SciPy and compiled ROS/Gazebo Python extensions.
+    constraints="$(mktemp)"
+    trap 'rm -f -- "$constraints"' EXIT
+    printf '%s\n' 'numpy==1.26.4' 'pandas==2.2.3' 'pyulog==1.4.0' > "$constraints"
+    PIP_CONSTRAINT="$constraints" bash "$px4/Tools/setup/ubuntu.sh" --no-nuttx
+  )
+  python3 -c 'import numpy, pandas; assert numpy.__version__ == "1.26.4" and pandas.__version__ == "2.2.3"'
   make -C "$px4" px4_sitl_default -j "$jobs"
 
   (
@@ -152,11 +167,11 @@ if [[ "$mode" == install || "$mode" == fetch ]]; then
     # shellcheck disable=SC1090
     source "$ros"
     # Jazzy already provides the Fast DDS 2.14 and Fast CDR 2.2 APIs used by this agent.
-    # Build only the pinned agent and its XRCE client, avoiding duplicate DDS libraries.
+    # Keep the agent's own spdlog 1.9.2. Noble's fmt 9 rejects the XRCE endpoint formatters.
     cmake -S "$xrce_source" -B "$deps/agent-build" -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX="$deps/xrce" -DCMAKE_PREFIX_PATH="/opt/ros/$UAV_ROS_DISTRO" \
       -DCMAKE_INSTALL_RPATH="/opt/ros/$UAV_ROS_DISTRO/lib" -DUAGENT_USE_SYSTEM_FASTDDS=ON \
-      -DUAGENT_USE_SYSTEM_FASTCDR=ON -DUAGENT_USE_SYSTEM_LOGGER=ON
+      -DUAGENT_USE_SYSTEM_FASTCDR=ON -DUAGENT_USE_SYSTEM_LOGGER=OFF
     cmake --build "$deps/agent-build" --parallel "$jobs"
     cmake --install "$deps/agent-build"
     cd -- "$ros_ws"

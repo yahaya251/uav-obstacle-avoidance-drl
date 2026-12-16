@@ -70,16 +70,6 @@ Use `bash setup/planar.sh exploratory` and `bash setup/planar.sh confirmation` f
 
 ## Create an Ubuntu guest on Apple Silicon
 
-The Mac launcher creates a dedicated guest for passive simulation. The first successful prepare installs the Ubuntu dependencies in a new guest. Rerun prepare after a failed installation. Existing guests are left in control of their own package installation.
-
-```bash
-brew install lima
-./setup/macos/start.command prepare
-./setup/macos/start.command preflight
-```
-
-To install missing dependencies in an existing prepared guest, run `limactl shell --workdir=/ uav-nav bash -c 'bash ~/uav-nav-runtime/current/project/setup/bootstrap-ubuntu.sh install'`. For a manual setup, follow the alternative below in a separate environment.
-
 Install [Lima](https://lima-vm.io/docs/installation/) and create a guest from the checked-in configuration. It allocates six virtual CPUs, 8 GiB of memory, and 60 GiB of disk space. It does not mount the Mac checkout; clone separately inside the guest.
 
 ```bash

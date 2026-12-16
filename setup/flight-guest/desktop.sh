@@ -38,7 +38,8 @@ install_packages lightdm lightdm-gtk-greeter
 sudo systemctl set-default graphical.target
 sudo systemctl start lightdm
 export DISPLAY=:0 XAUTHORITY="$HOME/.Xauthority"
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export XDG_RUNTIME_DIR
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 for _ in $(seq 1 120); do
     if pgrep -x -u "$USER" xfdesktop >/dev/null && xrandr --current >/dev/null 2>&1; then break; fi

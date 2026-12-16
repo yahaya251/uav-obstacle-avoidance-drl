@@ -74,4 +74,4 @@ On the Ubuntu desktop, select the shortcut by English name. **Demo - All Six Sce
 
 If a guest dependency fails, inspect `~/flight-install.log` in that VM. Correct the first failure and rerun the guest installer with the same guest directory. For a previously started full study use `Run-Complete.cmd -Study trial01 -Resume`. For the published actor use `Run-Final-Test.cmd -Study trial02 -Resume`. Already verified flights are retained. A partially written training directory needs a new study name. Preserve it for diagnosis. Never edit the observation files or substitute a different actor midway through a study.
 
-For setup details see [development environments](environment-setup.md). On macOS use the [Mac launchers](../setup/macos) for the planar benchmark and a separate Lima guest for the passive demonstration.
+For setup details see [development environments](environment-setup.md).

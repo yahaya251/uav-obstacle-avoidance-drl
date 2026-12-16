@@ -51,7 +51,7 @@ if [[ "$mode" != check ]]; then
             [[ ! -e "$base/python" ]] || die 'Existing Python directory preserved.'
             /usr/bin/python3 -m venv --system-site-packages "$base/python"
         fi
-        "$base/python/bin/python3" -m pip install pyulog==1.4.0 pymavlink
+        "$base/python/bin/python3" -m pip install numpy==1.26.4 pyulog==1.4.0 pymavlink
     else
         bash "$setup/bootstrap-ubuntu.sh" check
     fi
