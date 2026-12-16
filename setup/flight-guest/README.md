@@ -1,8 +1,8 @@
 # Ubuntu ARM flight guest for Windows
 
-Run `Setup-Windows.cmd` first. Keep the checkout on a local Windows x64 drive. Use the bundled PowerShell 7 and Python, plus the Windows OpenSSH client, `tar.exe` and `curl.exe`. The GUI uses 8 virtual CPUs, 16 GiB of RAM and a 1920×1080 desktop. The standalone disk grows on demand up to 100 GiB. Allow additional free memory and storage for Windows and any simultaneous Isaac runs.
+For a new Windows x64 machine, run `Setup-Windows.cmd -Mode Full -Ubuntu -QGroundControl` from the local checkout. This includes guest setup. The installer uses the bundled PowerShell 7 and Python, plus the Windows OpenSSH client, `tar.exe` and `curl.exe`. The GUI uses 8 virtual CPUs, 16 GiB of RAM and a 1920×1080 desktop. The standalone disk grows on demand up to 100 GiB. Allow additional free memory and storage for Windows and any simultaneous Isaac runs.
 
-From PowerShell at the checkout root, run
+To install only the guest after Windows setup, run these commands from PowerShell at the checkout root.
 
 ```powershell
 $pwsh = ".\.windows\powershell\pwsh.exe"
@@ -11,7 +11,7 @@ $installer = ".\setup\flight-guest\Install-CleanGuest.ps1"
 & $pwsh -NoProfile -File $installer
 ```
 
-The default directory is `.windows\ubuntu-qemu` under this checkout. The installer refuses to replace an unrelated nonempty directory. For a separate guest directory, set `$env:UAV_GUEST_HOME = 'D:\MyLab\FreshGuest'` in your PowerShell session and add `-GuestHome $env:UAV_GUEST_HOME` to each installer call. Run the project launchers in that same session. Use an absolute local directory without commas. Only one guest can use `127.0.0.1:25196` at a time.
+The installer and launchers look for `UAV_GUEST_HOME`, then a single absolute directory in the local `.windows\guest-home.txt` file, then `.windows\ubuntu-qemu` in this checkout. To use an external directory from Explorer after a restart, save its path in that file without quotation marks. Use a local directory without commas. An explicit `-GuestHome` overrides these choices for one installer call. The installer preserves unrelated nonempty directories. Only one guest can use `127.0.0.1:25196` at a time.
 
 ## Installation stages
 

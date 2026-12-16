@@ -12,7 +12,7 @@ if(!$VerifyOnly -and !(Test-Path -LiteralPath (Join-Path $dest 'manifest.json'))
     . (Join-Path $parent '..\Final\Isaac\Runtime.ps1')
     & $quick -I -B (Join-Path $src 'sample.py') $dir --freeze
     if($LASTEXITCODE){throw 'Sample lock failed'}
-    & $python -B -u (Join-Path $src 'sample.py') $dir --evaluate 2>&1 | Tee-Object (Join-Path $dest 'run.log')
+    & $python -B -u (Join-Path $root 'isaac_lab\windows_process.py') (Join-Path $src 'sample.py') $dir --evaluate 2>&1 | Tee-Object (Join-Path $dest 'run.log')
     if($LASTEXITCODE -or !(Test-Path -LiteralPath (Join-Path $dest 'manifest.json'))){throw 'Review the holdout log.'}
 }
 if(!$EvaluateOnly){

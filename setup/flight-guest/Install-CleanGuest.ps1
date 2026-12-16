@@ -2,7 +2,7 @@
 # Prepare an isolated Ubuntu ARM machine entirely under GuestHome. No host installation.
 [CmdletBinding()]
 param(
-    [string]$GuestHome = (Join-Path $PSScriptRoot '..\..\.windows\ubuntu-qemu'),
+    [string]$GuestHome,
     [string]$Python,
     [switch]$Plan,
     [switch]$StageOnly,
@@ -11,6 +11,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Guest.ps1')
+if (!$PSBoundParameters.ContainsKey('GuestHome')) { $GuestHome = Get-FlightGuestHome }
+if ([string]::IsNullOrWhiteSpace($GuestHome)) { throw 'Choose a local directory for -GuestHome.' }
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $root = [IO.Path]::GetFullPath($GuestHome, $PWD.Path)
 if ($root.Contains(',') -or $root.StartsWith('\\') -or $root -match '[\x00-\x1f"%$]') {

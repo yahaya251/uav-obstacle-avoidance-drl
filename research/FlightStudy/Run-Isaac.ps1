@@ -25,7 +25,7 @@ Write-Host "Isaac Lab six-layout exhibition. Left APF, right selected PPO. Outpu
 if ($Headless) {
     Push-Location -LiteralPath $root
     try {
-        & $python -B -u $adapter --study $studyDir --output $output --headless --cycles 6 2>&1 |
+        & $python -B -u (Join-Path $root 'isaac_lab\windows_process.py') $adapter --study $studyDir --output $output --headless --cycles 6 2>&1 |
             Tee-Object -FilePath (Join-Path $run 'smoke.log')
         if ($LASTEXITCODE -ne 0) { throw "Isaac Lab smoke check failed. See $run\smoke.log" }
         & (Get-FlightPython) -B -I -S $adapter --study $studyDir --audit $output |
@@ -45,7 +45,9 @@ $options=@{
 }
 # Hide the helper console only. The original Kit viewport stays open independently.
 $process=Start-Process @options
-for ($wait=0; $wait -lt 150; $wait++) {
+# Cold RTX shader compilation on a new installation can take several minutes.
+for ($wait=0; $wait -lt 600; $wait++) {
+    if ($wait -and $wait % 30 -eq 0) { Write-Host "Waiting for the first Kit frame ($wait s). See $run\gui.log" }
     if ($process.WaitForExit(1000)) { throw "Isaac Lab exited during startup. Inspect $run" }
     if (Test-Path -LiteralPath $manifest -PathType Leaf) {
         $state=Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json

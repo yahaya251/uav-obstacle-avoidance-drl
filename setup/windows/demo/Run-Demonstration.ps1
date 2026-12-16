@@ -188,7 +188,8 @@ function Open-IsaacLoop {
     if ($NoInstall) { $arguments += ' -NoInstall' }
     $runner = Start-Process -FilePath $powerShell -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle Hidden `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-    for ($wait = 0; $wait -lt 150; $wait++) {
+    for ($wait = 0; $wait -lt 600; $wait++) {
+        if ($wait -and $wait % 30 -eq 0) { Write-Host "Waiting for the first Kit frame ($wait s). See $stdout" }
         if ($runner.WaitForExit(1000)) { throw "Isaac Lab exited during startup (exit $($runner.ExitCode)). Logs: $sessionLog" }
         if (Select-String -LiteralPath $stdout -SimpleMatch 'Looping the APF demonstration.' -Quiet) {
             Write-Host "Isaac Lab is looping. Logs: $sessionLog"

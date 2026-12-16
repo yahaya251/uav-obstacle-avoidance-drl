@@ -83,9 +83,31 @@ function Resume-Study {
         $script:run=$name
     }
 }
+function Assert-StudySource([bool]$LocalTraining) {
+    $dir=Get-StudyFolder
+    if(!(Test-Path -LiteralPath $dir -PathType Container)){
+        if($Resume){throw 'No study to resume. Remove -Resume for a first run.'}
+        return
+    }
+    if(!(Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1)){return}
+    if($Workflow -in 'Full','Test' -and !$Resume){
+        throw 'Study folder already contains data. Use a new name, -UseExistingResults or -Resume with the original workflow.'
+    }
+    $winner=Join-Path $dir 'winner.json'
+    if(Test-Path -LiteralPath $winner -PathType Leaf){
+        $info=Get-Content -LiteralPath $winner -Raw | ConvertFrom-Json
+        $trained=$info.PSObject.Properties.Name -contains 'scores'
+        if($trained -ne $LocalTraining){
+            throw 'This study uses a different actor source. Resume with the original workflow or choose a new name.'
+        }
+    }elseif(!$LocalTraining -or !(Test-Path -LiteralPath (Join-Path $dir 'seed7/training.json'))){
+        throw 'Unrecognized or incomplete study. Preserve this folder and choose a new study name.'
+    }
+}
 function New-Study([switch]$ReuseActor) {
     if(!$Study){$script:run="run-$(Get-RunToken)"}
     if($script:run -eq $published){throw 'The verified study is immutable. Use a different name.'}
+    if($Workflow -in 'Steps','WindowsSteps'){Assert-StudySource (!$ReuseActor)}
     $dir=Get-StudyFolder
     if(!(Test-Path -LiteralPath $dir)){
         New-Item -ItemType Directory -Path $dir|Out-Null
@@ -123,7 +145,7 @@ function Invoke-Training {
     $labpy=Get-FlightPython -Isaac
     & (Join-Path $base 'Train.ps1') -Study $script:run
     if(!(Test-Path -LiteralPath (Join-Path $dir 'winner.json'))){
-        & $labpy -B -u (Join-Path $base 'Policy\select_model.py') $dir 2>&1|Tee-Object (Join-Path $dir 'selection.log')
+        & $labpy -B -u (Join-Path $root 'isaac_lab\windows_process.py') (Join-Path $base 'Policy\select_model.py') $dir 2>&1|Tee-Object (Join-Path $dir 'selection.log')
         if($LASTEXITCODE){throw 'Training selection failed.'}
     }
 }
@@ -134,7 +156,7 @@ function Invoke-LabEvaluation {
     if(!(Test-Path -LiteralPath (Join-Path $dir 'winner.json'))){throw 'Train an actor first.'}
     if(!(Test-Path -LiteralPath (Join-Path $dir 'isaac\manifest.json'))){
         . (Join-Path $base '..\Final\Isaac\Runtime.ps1')
-        & $labpy -B -u (Join-Path $base 'Policy\evaluate.py') $dir 2>&1|Tee-Object (Join-Path $dir 'lab-test.log')
+        & $labpy -B -u (Join-Path $root 'isaac_lab\windows_process.py') (Join-Path $base 'Policy\evaluate.py') $dir 2>&1|Tee-Object (Join-Path $dir 'lab-test.log')
         if($LASTEXITCODE){throw "Isaac Lab stopped. Review $dir"}
     }
     & (Join-Path $base 'Sensitivity.ps1') -Study $script:run
@@ -316,7 +338,7 @@ function Invoke-FlightStage([string]$Id){
     switch($Id){
         '01' {Confirm-Study}
         '02' {if($UseExistingResults){Test-Study}else{New-Study; Invoke-Training}}
-        '03' {if(!$UseExistingResults){Resume-Study};Invoke-LabEvaluation}
+        '03' {if($UseExistingResults){Test-Study}else{Resume-Study;Invoke-LabEvaluation}}
         '04' {
             if(!$UseExistingResults){
                 Resume-Study
@@ -369,9 +391,7 @@ try {
         'Transfer' {Invoke-TransferTest;Open-StudyItem (Join-Path (Get-StudyFolder) 'Transfer/Compare.html')}
         {$_ -in 'Full','Test'} {
             if(!$UseExistingResults){
-                if($Resume -and !(Test-Path -LiteralPath (Get-StudyFolder) -PathType Container)){
-                    throw 'No study to resume. Remove -Resume for a first run.'
-                }
+                if($Study){Assert-StudySource ($Train -or $Workflow -eq 'Full')}
                 if($Resume -and (Test-Path -LiteralPath (Join-Path (Get-StudyFolder) 'study.json'))){
                     Set-ActiveStudy
                     Restore-StudyViews

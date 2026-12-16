@@ -103,6 +103,13 @@ fetch_sources() {
   git -C "$px4" submodule update --init --recursive --depth 1 --jobs "$jobs"
 }
 
+install_packages() {
+  # Propagate the managed service's noninteractive settings through sudo.
+  # Interactive installations keep their usual frontend and restart policy.
+  sudo --preserve-env=DEBIAN_FRONTEND,NEEDRESTART_MODE \
+    apt-get -o DPkg::Lock::Timeout=3600 install -y "$@"
+}
+
 if [[ "$mode" == install || "$mode" == fetch ]]; then
   [[ "$EUID" -ne 0 ]] || die 'Run as a regular user with sudo access.'
   for var in PX4_ROOT PX4_MSGS_SETUP XRCE_AGENT XRCE_LIB_DIR ROS_SETUP UAV_XRCE_SOURCE; do
@@ -114,7 +121,7 @@ if [[ "$mode" == install || "$mode" == fetch ]]; then
     exit 0
   fi
   sudo apt-get update
-  sudo apt-get install -y curl ca-certificates locales software-properties-common lsb-release wget git
+  install_packages curl ca-certificates locales software-properties-common lsb-release wget git
   sudo locale-gen en_US.UTF-8
   export LANG=en_US.UTF-8
   if ! apt-cache policy | grep -E 'c=universe([, ]|$)' >/dev/null; then
@@ -127,10 +134,11 @@ if [[ "$mode" == install || "$mode" == fetch ]]; then
     curl -fsSL --retry 3 "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$apt_tag/ros2-apt-source_${apt_tag}.noble_all.deb" -o "$apt_tmp/ros2-apt-source.deb"
     printf '%s  %s\n' 'f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296' \
       "$apt_tmp/ros2-apt-source.deb" | sha256sum -c -
-    sudo apt-get -o DPkg::Lock::Timeout=3600 install -y "$apt_tmp/ros2-apt-source.deb"
+    chmod 755 "$apt_tmp"
+    install_packages "$apt_tmp/ros2-apt-source.deb"
   fi
   sudo apt-get update
-  sudo apt-get install -y "ros-$UAV_ROS_DISTRO-desktop" "ros-$UAV_ROS_DISTRO-ros-gz" ros-dev-tools \
+  install_packages "ros-$UAV_ROS_DISTRO-desktop" "ros-$UAV_ROS_DISTRO-ros-gz" ros-dev-tools \
     "ros-$UAV_ROS_DISTRO-fastrtps" "ros-$UAV_ROS_DISTRO-fastcdr" libspdlog-dev \
     python3-pip python3-venv python3-numpy cmake build-essential bc cppzmq-dev libunwind-dev \
     xvfb xauth libgl1-mesa-dri

@@ -19,7 +19,7 @@ Install-Ubuntu-Steps.cmd
 - For playback on a machine without RTX or a VM use `Setup-Windows.cmd -Mode Replay`, then `Run-Windows-Demo.cmd -Offline`.
 - For Windows simulation alone omit `-Ubuntu`. QGroundControl is optional. Its map can open without a vehicle connection. Check ROS 2 and PX4 using the simulator tests.
 - The optional guest installer uses a verified Canonical image, its own QEMU tools, a 100 GiB sparse disk, an independent SSH identity and a pinned host key on 127.0.0.1 port 25196. No existing VM is required. Use only one simulation guest on that port. Wait for the installer to finish before starting the numbered tests.
-- To isolate the VM in another directory, set `UAV_GUEST_HOME` to an absolute empty local path in the invoking shell. Use that same value for subsequent commands. The default location is `.windows\ubuntu-qemu`. To inspect a default installation, run `.windows\powershell\pwsh.exe -NoProfile -File setup\flight-guest\Install-CleanGuest.ps1 -Status`. For a custom path add `-GuestHome "your-path"`.
+- To isolate the VM in another directory, set `UAV_GUEST_HOME` to an absolute empty local path in the invoking shell. For double-click launch, put the same absolute directory on one line in the local `.windows/guest-home.txt` file without quotes. The default location is `.windows\ubuntu-qemu`. To inspect a default installation, run `.windows\powershell\pwsh.exe -NoProfile -File setup\flight-guest\Install-CleanGuest.ps1 -Status`. For a custom path add `-GuestHome "your-path"`.
 - Read the NVIDIA license when prompted. Start the simulator only if you agree. The installer does not persist consent or replace the machine's Python or PowerShell.
 - Run `.windows\powershell\pwsh.exe -NoProfile -File setup\windows\Test-Launchers.ps1` for a quick regression check of the two menus and the archived trajectories. The test does not touch the guest.
 
@@ -34,10 +34,10 @@ Install-Ubuntu-Steps.cmd
 | Inspect a completed study | `Check-Project.cmd -Study trial01` | Offline verification of the recorded inputs, raw measurements and views |
 | Present your new results | `Run-Complete-Demo.cmd -Study trial01` | Viewers linked to the named run |
 | Run one additional flight | `Run-Live-Flight.cmd -Case u_trap-50009+PPO` | Separate single-run evidence and 3D review |
-| Run the independent baseline suite | `Run-Windows.cmd -Mode Full -NoInstall -NonInteractive` | 16 stages under `runs/windows` |
+| Run the independent baseline suite | `Run-Windows.cmd -Mode Full -NoInstall` | 16 stages under `runs/windows` |
 | Show the baseline and passive telemetry | `setup\windows\Run-Demonstration.cmd -Target Complete -UseExistingResults` | Existing Windows results, five-scene loop, guest dashboard and passive simulator |
 
-The passive demo uses its own SITL process. Finish active acquisition before starting it. Use the in-guest stop action for the passive monitor before requesting another fresh flight. Do not compare playback wall time with simulated navigation time. A successfully verified collision or timeout is still a controller failure. A successful landing is separate from reaching the target.
+The passive example with `-UseExistingResults` requires a completed 16-stage Windows run. The passive demo uses its own SITL process. Finish active acquisition before starting it. Use the in-guest stop action for the passive monitor before requesting another fresh flight. Do not compare playback wall time with simulated navigation time. A successfully verified collision or timeout is still a controller failure. A successful landing is separate from reaching the target.
 
 ## Numbered workflows
 

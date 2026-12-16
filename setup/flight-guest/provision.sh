@@ -22,14 +22,21 @@ case "${1:-}" in
         fi
         ;;
     status|follow)
+        if [[ $1 == status ]]; then
+            [[ ! -f "$log" ]] || tail -n 12 "$log"
+            if running; then
+                echo 'Installation still running.'
+            elif [[ -f "$ok" ]]; then
+                echo 'Installation finished.'
+            else
+                echo 'Installation incomplete. Check ~/flight-install.log.' >&2
+                exit 1
+            fi
+            exit 0
+        fi
         next=1
         while running; do
             if [[ -f "$log" ]]; then
-                if [[ $1 == status ]]; then
-                    tail -n 12 "$log"
-                    echo 'Installation still running.'
-                    exit 0
-                fi
                 count=$(wc -l < "$log")
                 if (( count >= next )); then
                     sed -n "${next},${count}p" "$log"

@@ -54,7 +54,7 @@ if ($Action -eq 'run') {
         if (-not $env:WARP_CACHE_PATH) {
             $env:WARP_CACHE_PATH = Join-Path $runtime 'warp'
         }
-        & $python (Join-Path $PSScriptRoot 'run.py') @runArguments
+        & $python -B -u (Join-Path $PSScriptRoot 'windows_process.py') (Join-Path $PSScriptRoot 'run.py') @runArguments
         exit $LASTEXITCODE
     } finally {
         $env:UAV_ISAAC_PORTABLE_ROOT = $savedPortableRoot

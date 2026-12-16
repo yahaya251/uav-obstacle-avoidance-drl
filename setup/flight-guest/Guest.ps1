@@ -1,11 +1,17 @@
 #Requires -Version 7.0
 # Local ARM QEMU guest only. No host keys, SSH credentials or guest images are distributed.
 function Get-FlightGuestHome {
-    $path = if ($env:UAV_GUEST_HOME) { $env:UAV_GUEST_HOME } else {
-        Join-Path $PSScriptRoot '..\..\.windows\ubuntu-qemu'
+    $stateDir = Join-Path $PSScriptRoot '..\..\.windows'
+    $override = Join-Path $stateDir 'guest-home.txt'
+    $path = if ($env:UAV_GUEST_HOME) {
+        $env:UAV_GUEST_HOME
+    } elseif (Test-Path -LiteralPath $override -PathType Leaf) {
+        ([string](Get-Content -LiteralPath $override -Raw -Encoding utf8)).Trim()
+    } else {
+        Join-Path $stateDir 'ubuntu-qemu'
     }
-    if (![IO.Path]::IsPathFullyQualified($path) -or $path -match '[\x00-\x1f"%$]' -or $path.StartsWith('\\')) {
-        throw 'Set UAV_GUEST_HOME to an absolute local directory without SSH expansion characters.'
+    if (!$path -or ![IO.Path]::IsPathFullyQualified($path) -or $path -match '[\x00-\x1f,"%$]' -or $path -match '^[\\/]{2}') {
+        throw 'Use one absolute local directory without commas or SSH expansion characters in UAV_GUEST_HOME or .windows/guest-home.txt.'
     }
     return [IO.Path]::GetFullPath($path)
 }

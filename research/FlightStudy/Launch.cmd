@@ -11,6 +11,10 @@ if not errorlevel 1 (
     set "runner=pwsh.exe"
     goto run
 )
+for %%a in (%*) do if /I "%%~a"=="-Offline" (
+    echo Offline viewing requires PowerShell 7. Run Setup-Windows.cmd -Mode Replay while online.
+    exit /b 1
+)
 call "%~dp0..\..\Setup-Windows.cmd" -Mode Tools
 if errorlevel 1 exit /b 1
 set "runner=%~dp0..\..\.windows\powershell\pwsh.exe"

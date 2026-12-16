@@ -28,7 +28,7 @@ cd uav
 
 Omit `-Ubuntu` for a Windows-only installation. Omit `-QGroundControl` to skip the optional ground station. Use `-Mode Replay` instead of `Full` for planar tests and recorded flights without Kit. Use `-Mode Tools` for the two utilities alone. For an existing installation use `-Mode Check` to check both the CPU and CUDA environments without installing. The simulation license prompt applies at launch. Confirm only if you agree.
 
-Windows stores its CPU environment in `.venv-planar`, the CUDA environment in `.windows/isaac`, and Kit, Warp and package caches in `.windows`. The guest defaults to `.windows/ubuntu-qemu`. The scripts do not search a parent academic workspace for runtimes. Set explicit overrides only when required. To use a separate simulated machine, set `UAV_GUEST_HOME` to its absolute local path in the launching shell, before setup and every subsequent run. Keep the host's loopback port 25196 available for that guest.
+Windows stores its CPU environment in `.venv-planar`, the CUDA environment in `.windows/isaac`, and Kit, Warp and package caches in `.windows`. The guest defaults to `.windows/ubuntu-qemu`. The scripts do not search a parent academic workspace for runtimes. Set explicit overrides only when required. To use a separate simulated machine, set `UAV_GUEST_HOME` to its absolute local path in the launching shell, before setup and every subsequent run. To reuse the same location from Explorer, save the absolute folder path as one line in the local `.windows/guest-home.txt` file. Keep the host's loopback port 25196 available for that guest.
 
 ```powershell
 .\.windows\powershell\pwsh.exe -NoProfile -File setup\planar.ps1 core

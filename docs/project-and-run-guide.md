@@ -41,7 +41,7 @@ Start in the repository root. On Windows, a fresh demonstration runs all 16 stag
 | 04–06 | Train PPO, evaluate the checkpoint against APF and direct goal seeking, or measure throughput. |
 | 07–09 | Open or reuse the Isaac Lab loop, open or reuse QGroundControl, or open Windows results. |
 
-The browser report is written to `runs/windows/<run>/presentation.html`. A numbered experiment opens its own report. Isaac Lab, QGroundControl when available, and the browser remain open after the launcher exits. Install QGroundControl separately or pass the executable path with `-QGroundControlExe`. [QGroundControl installation](environment-setup.md#qgroundcontrol)
+The browser report is written to `runs/windows/<run>/presentation.html`. A numbered experiment opens its own report. Isaac Lab, QGroundControl when available, and the browser remain open after the launcher exits. Use `Setup-Windows.cmd -Mode Tools -QGroundControl` to install an optional portable copy, or pass an executable path with `-QGroundControlExe`. [QGroundControl installation](environment-setup.md#qgroundcontrol)
 
 On Ubuntu, use the independent commands below or the ten English GUI shortcuts. These routes work with a native Ubuntu desktop or a configured graphical guest.
 
@@ -51,14 +51,17 @@ bash setup/ubuntu-desktop/Run-Ubuntu-Steps.sh
 bash setup/ubuntu-desktop/Run-Ubuntu-Steps.sh 05
 ```
 
-### Run both platforms from a provisioned Windows workspace
+### Run both platforms from a clean Windows clone
 
-Integrated mode requires an existing launch script at `Run-Ubuntu-GUI.cmd` in the specified Windows workspace directory, a managed guest runtime at `Runtime/ubuntu-qemu`, and a guest deployment at `~/uav-nav-runtime/current`. The guest runs a graphical Ubuntu session and exposes SSH on host loopback port 25196. Put the matching private identity and pinned guest host key in the local runtime under `guest-identity` and `known_hosts`. The public clone provides the launcher source. Provision the guest disk, installed applications, and credentials locally.
+See [clean installation](clean-install.md) for the flight study, NVIDIA license prompt, guest prerequisites and recovery options. The following commands install the managed guest and start the Windows baseline and passive Ubuntu demonstration.
 
 ```powershell
-.\setup\windows\Run-Demonstration.cmd -Target Complete -WorkspaceWindowsDirectory 'C:\path\to\Windows' -UseExistingResults
-.\setup\windows\Run-Demonstration-Steps.cmd -Target Complete -WorkspaceWindowsDirectory 'C:\path\to\Windows'
+.\Setup-Windows.cmd -Mode Full -Ubuntu -QGroundControl
+.\setup\windows\Run-Demonstration.cmd -Target Complete
+.\setup\windows\Run-Demonstration-Steps.cmd -Target Complete
 ```
+
+The managed guest uses local SSH with a pinned host key. The launcher installs the passive desktop files in that guest. Use `-UseExistingResults` on the one-click demo after a completed 16-stage Windows run. The optional `-WorkspaceWindowsDirectory` override selects a separately provisioned legacy installation that already contains the Windows launcher, guest runtime, SSH files and passive deployment.
 
 Integrated steps 10–13 boot or reuse the guest, refresh the English shortcuts, check dependencies, audit a capture, and start the live viewer. Steps 14–18 check ROS and LiDAR or open the guest dashboard, results, and viewer. Keep the Ubuntu graphical login active for desktop operations. Use `-Plan -NonInteractive` on either Windows launcher to preview the steps.
 

@@ -11,6 +11,10 @@ if not errorlevel 1 (
     set "pwsh=pwsh.exe"
     goto run
 )
+for %%a in (%*) do if /I "%%~a"=="-NoInstall" (
+    echo Install PowerShell 7 or run Setup-Windows.cmd -Mode Tools first.
+    exit /b 1
+)
 call "%~dp0..\..\Setup-Windows.cmd" -Mode Tools
 if errorlevel 1 exit /b 1
 set "pwsh=%~dp0..\..\.windows\powershell\pwsh.exe"
