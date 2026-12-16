@@ -32,10 +32,6 @@ default_state="$HOME/uav-nav-runtime"
 if [[ ! -f "$default_project/simulation/run.sh" && -f "$repo/simulation/run.sh" ]]; then
   default_project="$repo"
   default_state="$repo/.ubuntu-runtime"
-  workspace="$(cd -- "$repo/../.." && pwd -P)"
-  if [[ "$repo" == "$workspace/github/uav-obstacle-avoidance-drl" && -f "$workspace/START_HERE.md" ]]; then
-    default_state="$workspace/.ubuntu-runtime"
-  fi
 fi
 export UAV_RUNTIME_STATE="$(realpath -m -- "${UAV_RUNTIME_STATE:-$default_state}")"
 
@@ -68,6 +64,12 @@ case "$action" in
           command -v gio >/dev/null; then
         exec gio launch "$snap_firefox" "$url"
       fi
+      # The clean XFCE guest registers Epiphany for HTML. A separate HTTP
+      # handler or XFCE preferred browser may not have been selected yet.
+      if [[ -f /var/lib/flight-seed && -r /usr/share/applications/org.gnome.Epiphany.desktop ]] &&
+          command -v gio >/dev/null; then
+        exec gio launch /usr/share/applications/org.gnome.Epiphany.desktop "$url"
+      fi
       exec xdg-open "$url"
     fi
     exit 0
@@ -78,6 +80,9 @@ case "$action" in
     mkdir -p "$runs"
     printf '%s\n' "$runs"
     if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+      if [[ -f /var/lib/flight-seed ]] && command -v thunar >/dev/null; then
+        exec thunar "$runs"
+      fi
       exec xdg-open "$runs"
     fi
     exit 0
@@ -102,6 +107,13 @@ if [[ -x "$installed/src/PX4-Autopilot/build/px4_sitl_default/bin/px4" &&
   export XRCE_LIB_DIR="${XRCE_LIB_DIR:-$installed/install/xrce/lib}"
   if [[ -d "$installed/src/Micro-XRCE-DDS-Agent" ]]; then
     export UAV_XRCE_SOURCE="${UAV_XRCE_SOURCE:-$installed/src/Micro-XRCE-DDS-Agent}"
+  elif [[ -L "$installed/install/xrce" ]]; then
+    # bootstrap.sh link may point to a simulator prefix outside the default.
+    prefix="$(cd -- "$installed/install/xrce" && pwd -P)"
+    prefix="${prefix%/*}"
+    if [[ -d "$prefix/Micro-XRCE-DDS-Agent" ]]; then
+      export UAV_XRCE_SOURCE="${UAV_XRCE_SOURCE:-$prefix/Micro-XRCE-DDS-Agent}"
+    fi
   fi
 fi
 if [[ "$default_state" != "$HOME/uav-nav-runtime" && -z "${UAV_SIM_DEPS:-}${PX4_ROOT:-}" ]]; then
@@ -187,6 +199,8 @@ case "$action" in
     export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LIBGL_DRI3_DISABLE=1
     export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
     unset WAYLAND_DISPLAY
+    # A recorded Gazebo comparison can remain open alongside this viewer.
+    export UAV_PASSIVE_VIEWER="$output"
     # Keep the software viewer from competing with time-sensitive sensor callbacks.
     exec nice -n 10 gz sim -g --render-engine-gui ogre
     ;;

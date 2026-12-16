@@ -23,9 +23,12 @@ jobs:
           python -m pip install -e .
           python -m uav_nav.checks --output runs/core-checks
           bash -n simulation/run.sh
-          for script in setup/ubuntu-desktop/*.sh; do bash -n "$script"; done
-          bash -n setup/windows/demo/Install-Guest-Launchers.sh
-          python -m py_compile setup/ubuntu-desktop/save-qemu-display.py
+          for script in setup/ubuntu-desktop/*.sh setup/flight-guest/*.sh setup/windows/demo/*.sh \
+                        setup/bootstrap-ubuntu.sh research/FlightStudy/{Desktop,Display,Sim}/*.sh; do
+            bash -n "$script"
+          done
+          python -m py_compile setup/ubuntu-desktop/save-qemu-display.py setup/flight-guest/prepare_seed.py \
+                               research/FlightStudy/Display/show.py
       - name: Run and verify the PPO smoke benchmark
         run: |
           python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
@@ -66,4 +69,9 @@ jobs:
           $steps = .\setup\windows\Run-Demonstration-Steps.cmd -Target Complete -Plan -NonInteractive
           if ($LASTEXITCODE -ne 0 -or @($steps -match '^\d{2}  ').Count -ne 18) { throw 'Complete demonstration menu failed.' }
           $env:PYTHONPATH = Join-Path (Get-Location) 'isaac_lab'
+          .\.venv-planar\Scripts\python.exe -I -B research/FlightStudy/Tools/navigation_test.py -v
+          if ($LASTEXITCODE) { throw 'Navigation checks failed.' }
           .\.venv-planar\Scripts\python.exe -m unittest discover -s isaac_lab/tests -v
+      - name: Check both launcher menus and the recorded flight workflows
+        shell: pwsh
+        run: .\setup\windows\Test-Launchers.ps1

@@ -23,12 +23,13 @@ footer{margin-top:1.4vh;gap:.9vw}#slider{flex:1;min-width:150px;accent-color:var
 <nav id="list"></nav><section id="grid"></section>
 <footer>
 <button id="play">Pause</button><button id="again">Restart</button>
-<input id="slider" type="range" aria-label="Time since navigation began" step=".01" value="0" min="0"><b id="clock">0.00 s</b>
+<input id="slider" type="range" aria-label="Time since navigation began" step=".001" value="0" min="0"><b id="clock">0.00 s</b>
 <select id="speed" aria-label="Speed"><option value=".5">0.5×</option><option value="1">1×</option><option selected value="1.5">1.5×</option><option value="3">3×</option></select>
 <label><input type="checkbox" checked id="auto"> Cycle all six</label><button id="next">Next →</button>
 </footer>
-<div class="notes"><span id="count"></span> &nbsp; ○ Start &nbsp; ◎ Goal &nbsp; · &nbsp; Solid trails follow the Gazebo pose. Time starts at navigation. Each track stops at arrival, contact or the 24 s deadline.</div>
+<div class="notes"><span id="count"></span> &nbsp; ○ Start &nbsp; ◎ Goal &nbsp; · &nbsp; Solid trails follow the Gazebo pose. Time starts at navigation. Each track stops at arrival, collision or the 24 s deadline.</div>
 <small>All three methods use the same speed filter. APF-VG changes attraction when the bearing is blocked. It was tuned on these layouts. The APF and PPO flights are reused from the filter study. Each flight was recorded separately.</small>
+<details><summary>PX4 diagnostics</summary><div id="diagnostics"></div></details>
 </main>
 <script>
 'use strict'
@@ -36,6 +37,8 @@ const data=@PAYLOAD@;
 const el=id=>document.getElementById(id)
 const names=['Open','Single post','Corridor','Staggered','U trap A','U trap B'], methods=['APF','APF-VG','PPO'], colors=['#ff9bce','#fbc56c','#61ebdb']
 const headings=['APF','APF with a virtual goal','PPO'],desc=['Linked','New','Linked']
+const runs=data.flights.map(f=>({...f,nav:f.trace.filter(p=>p[4]==='nav'&&p[0]>=0&&p[0]<=f.nav_s+.0001)}))
+const duration=s=>s==null?'—':s.toFixed(2)+' s'
 const cards=methods.map((m,i)=>{
   const a=document.createElement('article');a.style.setProperty('--t',colors[i])
   a.innerHTML='<div class="title"><h2>'+headings[i]+'</h2><span class="tag">'+desc[i]+'</span></div><canvas width="860" height="860" aria-label="'+m+' measured path"></canvas><div class="row result"><span></span><span></span></div><div class="row meta"></div><div class="row"></div>'
@@ -44,15 +47,15 @@ const cards=methods.map((m,i)=>{
 let now=0,waiting=0,paused=false,index=0,layout,limit,tracks,tick=0
 function setScene(i){
   index=(i+6)%6;now=0;waiting=0;layout=data.layouts[index]
-  tracks=methods.map(m=>data.flights.find(f=>f.layout===layout.id && f.method===m))
+  tracks=methods.map(m=>runs.find(f=>f.layout===layout.id && f.method===m))
   Array.from(el('list').children).forEach((b,j)=>{b.classList.toggle('active',j===index);b.setAttribute('aria-pressed',j===index)})
   limit=Math.max(...tracks.map(t=>t.nav_s));el('slider').max=limit
   el('count').textContent='Layout '+layout.layout_seed+' · '+(index+1)+' of 6'
   tracks.forEach((r,j)=>{
-    let card=cards[j];card.meta.innerHTML='<span>Final path <b>'+r.path_m.toFixed(2)+' m</b></span><span>Contacts <b>'+r.contacts+'</b></span><span>Decisions <b>'+r.decision_count+'</b></span>'
-    card.last.innerHTML='<small>'+(j===1?r.redirects+' temporary goals':'Original goal')+'</small><small>Battery gap '+(1000*r.max_gap_s).toFixed(0)+' ms · '+(r.integration_pass?'recovered':'check landing')+'</small>'
-    r.nav=r.trace.filter(p=>p[0]>=-.005 && p[0]<=r.nav_s+.003)
+    let card=cards[j];card.meta.innerHTML='<span>Path <b>'+r.path_m.toFixed(2)+' m</b></span><span>Contact rows <b>'+r.contacts+'</b></span><span>Decisions <b>'+r.decision_count+'</b></span>'
+    card.last.innerHTML='<small>'+(j===1?r.redirects+' temporary goals':'Original goal')+'</small><small>'+(layout.family==='u_trap'?'U exit '+duration(r.exit_s)+' · After exit '+duration(r.post_exit_s):'Final distance to goal '+r.goal_m.toFixed(2)+' m')+'</small>'
   })
+  el('diagnostics').innerHTML=tracks.map(r=>'<p>'+r.method+' · Longest battery gap '+(1000*r.max_gap_s).toFixed(0)+' ms · Recovery '+(r.disarm_s===null?'stopped · disarm unconfirmed':r.integration_pass?'passed':'failed')+'</p>').join('')
   paint()
 }
 function draw(card,r,j){
@@ -86,7 +89,7 @@ function draw(card,r,j){
   }
   disk(x,y,10,color,'#0b1723',2)
   const done=now>=r.nav_s-.0001
-  card.status.children[0].textContent=done?({success:'Reached goal',timeout:'Timed out',collision:'Contact'}[r.outcome]||r.outcome)+' · '+r.nav_s.toFixed(2)+' s':'In flight'
+  card.status.children[0].textContent=done?({success:'Reached goal',timeout:'Timed out',collision:'Collision'}[r.outcome]||r.outcome)+' · '+duration(r.nav_s):r.exit_s!=null&&now>=r.exit_s?'Exited U trap':'Navigating'
   card.status.children[1].textContent=Math.hypot(p[1]-layout.goal[0],p[2]-layout.goal[1]).toFixed(2)+' m to goal'
 }
 function paint(){cards.forEach((c,i)=>draw(c,tracks[i],i));el('slider').value=now;el('clock').textContent=now.toFixed(2)+' s'}
@@ -95,7 +98,7 @@ names.forEach((name,i)=>{let b=document.createElement('button');b.textContent=na
 el('play').onclick=()=>{if(paused&&now===limit)setScene(index);freeze(!paused)}
 el('again').onclick=()=>{setScene(index);freeze(false)}
 el('next').onclick=()=>setScene(index+1)
-el('slider').oninput=()=>{freeze(true);now=Number(el('slider').value);paint()}
+el('slider').oninput=()=>{freeze(true);now=Math.min(limit,Number(el('slider').value));waiting=0;paint()}
 document.onkeydown=e=>{if(['INPUT','SELECT','BUTTON'].includes(e.target.tagName))return
   if(e.code==='Space'){e.preventDefault();el('play').click()}
   if(e.key==='ArrowRight')setScene(index+1)
@@ -104,7 +107,7 @@ document.onkeydown=e=>{if(['INPUT','SELECT','BUTTON'].includes(e.target.tagName)
 function play(t){
  let dt=Math.min(.1,(t-tick)/1000)
  if(dt>=.033){tick=t
- if(!paused){if(now>=limit){waiting+=dt;if(waiting>2.5){if(el('auto').checked)setScene(index+1);else freeze(true)}}
+ if(!paused){if(now>=limit){waiting+=dt;if(waiting>=1.5){if(el('auto').checked)setScene(index+1);else freeze(true)}}
  else{now=Math.min(limit,now+dt*Number(el('speed').value));paint()}}}
  requestAnimationFrame(play)}
 setScene(Math.max(0,Number(location.hash.match(/[1-6]/)?.[0]||1)-1));requestAnimationFrame(play)

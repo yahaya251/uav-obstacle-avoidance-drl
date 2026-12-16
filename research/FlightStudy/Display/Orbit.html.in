@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" translate="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gazebo 3D flight review · WIA3002</title><style>
+<html lang="en" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gazebo 3D flight review · WIA3002</title><style>
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#08131f;color:#ecf4fa;font:16px/1.4 'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums}
 :root{--line:#294458;--muted:#aac0d2;--a:#62e9d5;--panel:#102231}
 main{max-width:2250px;margin:auto;padding:2.4vh 3vw 1.2vh}h1,h2,p,figure{margin:0}h1{font-size:clamp(24px,2.2vw,42px);letter-spacing:-.04em;font-weight:600}h2{font-size:clamp(19px,1.42vw,30px);font-weight:550}
@@ -45,10 +45,11 @@ footer{margin:1.7vh 0 1.2vh;gap:12px}input{accent-color:var(--a);cursor:pointer}
 <p id="latency"></p>
 <div class="note" id="result">The position feed comes from the simulator. The 3D model is a marker.</div>
 </aside></section>
-<footer><button id="play">Pause</button><button id="again">Restart</button><input id="scrub" type="range" min="0" max="24" step=".01" value="0" aria-label="Simulation clock"><span id="time">0 / 0 s</span>
+<footer><button id="play">Pause</button><button id="again">Restart</button><input id="scrub" type="range" min="0" max="24" step=".0001" value="0" aria-label="Simulation clock"><span id="time">0 / 0 s</span>
 <select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="1.75" selected>1.75×</option><option value="3">3×</option><option value="5">5×</option></select>
-<label><input id="cycle" type="checkbox" checked> Loop series</label><button id="next">Next →</button></footer>
-<div class="pair" id="caption"><span>Drag to rotate and scroll to zoom. The enlarged aircraft marker shows position only. Wall outlines show the 2.5 m limit of the collision geometry.</span><a id="source" href="Compare.html">Compare paths</a></div>
+<label><input id="fullFlight" type="checkbox"> Full flight</label>
+<label><input id="cycle" type="checkbox" checked> Loop scenes</label><button id="next">Next →</button></footer>
+<div class="pair" id="caption"><span>Drag to rotate and scroll to zoom. The aircraft marker shows position only. The outline marks the 12 m square arena at obstacle height.</span><a id="source" href="Compare.html">Compare paths</a></div>
 </main>
 <script>
 'use strict'
@@ -231,29 +232,39 @@ function update(i){
  const tn=live?liveNav:(t<0?-1:Math.min(t,r.nav_s))
  txt('clock',tn<0?'—':tn.toFixed(2)+' s')
  txt('stage',({stream:'Preflight',climb:'Takeoff',nav:'Navigation',land:'Landing',brake:'Hold'})[phase]||phase)
- txt('mode',live?(p[6]?'Armed':'Disarmed'):(t>=r.disarm_s-.001?'Disarmed':''))
+ const disarmed=!live&&r.disarm_s!==null&&t>=r.disarm_s-.001
+ txt('mode',live?(p[6]?'Armed':'Disarmed'):(disarmed?'Disarmed':''))
  txt('status',({stream:'Waiting for PX4',climb:'Climbing',nav:'Avoiding obstacles',land:'Descending',brake:'Braking'})[phase]||phase)
  if(!live){
   txt('time',(t-lo).toFixed(1)+' / '+(hi-lo).toFixed(1)+' s')
-  if(t>=r.nav_s-.001)txt('status',({success:'Reached goal',collision:'Post contact',timeout:'Timed out'})[r.outcome])
-  if(t>=r.disarm_s-.001)txt('stage',r.integration_pass?'Landed':'Check recovery')
-  txt('alert',r.contact_nav_s!==null&&t>=r.contact_nav_s?'Contact recorded at '+r.contact_nav_s.toFixed(3)+' s':'')
+  if(t>=r.nav_s-.001)txt('status',outcomes[r.outcome])
+  if(disarmed)txt('stage',r.integration_pass?'Landed':'Check recovery')
+  if(r.disarm_s===null&&el('fullFlight').checked&&i===track.length-1)txt('stage','Simulation stopped')
+  txt('alert',el('fullFlight').checked&&r.contact_nav_s!==null&&t>=r.contact_nav_s?'Contact recorded at '+r.contact_nav_s.toFixed(3)+' s':'')
  }else if(!p[6]&&phase==='land')txt('status','Disarmed')
 }
 function fillMenu(select,pairs,value){
  select.replaceChildren(...pairs.map(([k,v])=>new Option(v,k)));select.value=value
 }
 const labels={'APF':'APF','PPO':'Revised PPO','PPO-v1':'Prior PPO','APF-VG':'APF with a virtual goal'}
+const outcomes={success:'Reached goal',collision:'Collision',timeout:'Timed out'}
 let hold=0
 function start(k,pick=method){
  const g=config.groups[group],i=(k+ids.length)%ids.length,id=ids[i],flights=g.flights.filter(p=>p.layout===id)
  r=flights.find(p=>p.method===pick)||flights.find(p=>p.method==='PPO')||flights[0]
  fillMenu(el('method'),flights.map(o=>[o.method,labels[o.method]]),r.method)
  Array.from(el('tabs').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
- sceneChange(id,r.method);track=r.trace;lo=track[0][0];hi=track.at(-1)[0];now=lo;hold=0
+ sceneChange(id,r.method)
+ // Use the recorded phase boundaries. Keep the terminal navigation sample, even on contact.
+ const full=el('fullFlight').checked
+ track=full?r.trace:r.trace.filter(p=>p[5]==='nav')
+ lo=full?track[0][0]:0;hi=track.at(-1)[0];now=lo;hold=0
  el('scrub').min=lo;el('scrub').max=hi;el('scrub').value=now
  txt('title',labels[r.method]+' in '+titles[i].toLowerCase())
- txt('result','Recorded outcome  ·  '+({success:'arrival',timeout:'timeout',collision:'collision'})[r.outcome]+' at '+r.nav_s.toFixed(3)+' s. '+r.decision_count+' decisions. '+r.contacts+' contact samples. '+(r.integration_pass?'Recovery passed.':'Height check failed.')+' Battery check passed.')
+ txt('badge',(config.single?'Independent recording':'Recorded positions')+'  /  '+(full?'Full flight':'Obstacle avoidance'))
+ const summary=outcomes[r.outcome]+' at '+r.nav_s.toFixed(3)+' s. '+r.decision_count+' controller decisions.'
+ const recovery=r.disarm_s===null?'No confirmed landing or disarm.':(r.integration_pass?'Recovery passed.':'Height check failed.')+' Battery check passed.'
+ txt('result',summary+(full?' '+r.contacts+' contact samples. '+recovery:''))
  el('source').href=config.single?g.link:g.link+'#scene-'+(i+1)
  update(0)
 }
@@ -293,6 +304,7 @@ if(live){
  fillMenu(el('group'),Object.entries(config.groups).map(([k,v])=>[k,v.name]),group)
  el('group').onchange=e=>{group=e.target.value;start(index,method)}
  el('method').onchange=e=>start(index,e.target.value)
+ el('fullFlight').onchange=()=>start(index,method)
  titles.forEach((s,i)=>{let b=document.createElement('button');b.textContent=s;b.onclick=()=>start(i);el('tabs').append(b)})
  start(Math.max(0,ids.indexOf(query.get('id'))),query.get('method')||'PPO')
  el('play').onclick=()=>{if(paused&&now===hi)seek(lo);pause(!paused)}
@@ -330,7 +342,7 @@ function animate(t){
    if(!d.finished)txt('badge',age>4?'Last sample · Waiting for feed':'Live telemetry · Read only')
   }
  }else if(!paused){
-  if(now>=hi){hold+=dt;if(hold>2.1){if(el('cycle').checked)next();else pause(true)}}
+  if(now>=hi){hold+=dt;if(hold>1.5){if(el('cycle').checked)next();else pause(true)}}
   else seek(now+dt*Number(el('speed').value))
  }
  if(didDraw)drawFrame()

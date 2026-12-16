@@ -15,19 +15,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-$workspace = [IO.Path]::GetFullPath((Join-Path $repo '..\..'))
-$packagedWindows = Join-Path $workspace 'Development Environment\Windows'
 $windows = if ($WorkspaceWindowsDirectory) {
     $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkspaceWindowsDirectory)
-} elseif ((Split-Path -Leaf (Split-Path -Parent $repo)) -eq 'github' -and
-          (Test-Path -LiteralPath (Join-Path $workspace 'START_HERE.md') -PathType Leaf)) {
-    $packagedWindows
 }
 $nativeRuns = Join-Path $repo 'runs\windows'
 $nativeRunner = Join-Path $repo 'setup\windows\Run-Windows.ps1'
 $powerShell = Join-Path $PSHOME 'pwsh.exe'
 $reportViewer = Join-Path $PSScriptRoot 'Show-Results.ps1'
-$guestDeployment = Join-Path $PSScriptRoot 'Install-Guest-Launchers.sh'
 $runId = '{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss'), [guid]::NewGuid().ToString('N').Substring(0, 8)
 $sessionLog = Join-Path $repo "runs\demonstration\$runId"
 $guestShell = 'bash "$HOME/uav-nav-runtime/current/ubuntu-start.sh"'
@@ -130,14 +124,20 @@ function Open-WindowsResults([string]$RunDirectory) {
 }
 
 function Open-QGroundControl([switch]$Optional) {
+    $portable = Join-Path $repo '.windows\qgc\bin\QGroundControl.exe'
     $candidates = if ($QGroundControlExe) { @($QGroundControlExe) } else {
         if ($windows) { Join-Path $windows 'Apps\QGroundControl-v5.1.5\bin\QGroundControl.exe' }
+        $portable
         Join-Path $env:ProgramFiles 'QGroundControl\QGroundControl.exe'
         Join-Path $env:ProgramFiles 'QGroundControl\bin\QGroundControl.exe'
     }
     $qgc = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $qgc -and -not ($Optional -or $QGroundControlExe -or $NoInstall)) {
+        & (Join-Path $PSScriptRoot 'Install-QGroundControl.ps1')
+        $qgc = $portable
+    }
     if (-not $qgc) {
-        $message = 'QGroundControl was not found. See docs/environment-setup.md or pass -QGroundControlExe.'
+        $message = 'QGroundControl was not found. Use step 08 to install a local copy or pass -QGroundControlExe.'
         if ($Optional -and -not $QGroundControlExe) { Write-Host $message; return }
         throw $message
     }
@@ -148,7 +148,18 @@ function Open-QGroundControl([switch]$Optional) {
         return
     }
     New-Item -ItemType Directory -Path $sessionLog -Force | Out-Null
-    $application = Start-Process -FilePath $qgc -WorkingDirectory (Split-Path -Parent $qgc) -WindowStyle Normal `
+    $options = @{}
+    if ($qgc -eq $portable -and (Get-Command Start-Process).Parameters.ContainsKey('Environment')) {
+        $profileRoot = Join-Path $repo '.windows\qgc-profile'
+        $options.Environment = @{
+            USERPROFILE = $profileRoot
+            APPDATA = Join-Path $profileRoot 'AppData\Roaming'
+            LOCALAPPDATA = Join-Path $profileRoot 'AppData\Local'
+            QML_DISK_CACHE_PATH = Join-Path $profileRoot 'QmlCache'
+        }
+        foreach ($folder in $options.Environment.Values) { [void][IO.Directory]::CreateDirectory($folder) }
+    }
+    $application = Start-Process @options -FilePath $qgc -WorkingDirectory (Split-Path -Parent $qgc) -WindowStyle Normal `
         -RedirectStandardOutput (Join-Path $sessionLog 'qgroundcontrol.log') `
         -RedirectStandardError (Join-Path $sessionLog 'qgroundcontrol-errors.log') -PassThru
     for ($wait = 0; $wait -lt 40; $wait++) {
@@ -177,7 +188,8 @@ function Open-IsaacLoop {
     if ($NoInstall) { $arguments += ' -NoInstall' }
     $runner = Start-Process -FilePath $powerShell -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle Hidden `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-    for ($wait = 0; $wait -lt 150; $wait++) {
+    for ($wait = 0; $wait -lt 600; $wait++) {
+        if ($wait -and $wait % 30 -eq 0) { Write-Host "Waiting for the first Kit frame ($wait s). See $stdout" }
         if ($runner.WaitForExit(1000)) { throw "Isaac Lab exited during startup (exit $($runner.ExitCode)). Logs: $sessionLog" }
         if (Select-String -LiteralPath $stdout -SimpleMatch 'Looping the APF demonstration.' -Quiet) {
             Write-Host "Isaac Lab is looping. Logs: $sessionLog"
@@ -189,18 +201,27 @@ function Open-IsaacLoop {
 
 function Initialize-GuestConnection {
     if ($script:sshConfig) { return }
-    if (-not $windows -or -not (Test-Path -LiteralPath (Join-Path $windows 'Run-Ubuntu-GUI.cmd') -PathType Leaf)) {
-        throw 'Complete mode requires a configured Windows workspace with a managed Ubuntu guest. See docs/project-and-run-guide.md.'
+    New-Item -ItemType Directory -Path $sessionLog -Force | Out-Null
+    $config = Join-Path $sessionLog 'ubuntu-ssh.conf'
+    $script:ssh = (Get-Command ssh.exe -CommandType Application).Source
+    if (-not $windows) {
+        . (Join-Path $repo 'setup\flight-guest\Guest.ps1')
+        Connect-FlightGuest -Config $config
+        $script:sshConfig = $config
+        return
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $windows 'Run-Ubuntu-GUI.cmd') -PathType Leaf)) {
+        throw 'The explicit Windows workspace does not contain Run-Ubuntu-GUI.cmd. Omit -WorkspaceWindowsDirectory for a standalone guest.'
     }
     $guestDirectory = Join-Path $windows 'Runtime\ubuntu-qemu'
-    $script:ssh = (Get-Command ssh.exe -CommandType Application).Source
+    if ($guestDirectory -match '[\x00-\x1f"%$]' -or $guestDirectory -match '^[\\/]{2}') {
+        throw 'Use a local workspace path without SSH expansion characters.'
+    }
     $identity = Join-Path $guestDirectory 'guest-identity'
     $knownHosts = Join-Path $guestDirectory 'known_hosts'
     foreach ($file in $identity, $knownHosts) {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing packaged Ubuntu SSH file: $file" }
     }
-    New-Item -ItemType Directory -Path $sessionLog -Force | Out-Null
-    $script:sshConfig = Join-Path $sessionLog 'ubuntu-ssh.conf'
     $identity = $identity.Replace('\', '/')
     $knownHosts = $knownHosts.Replace('\', '/')
     @"
@@ -212,62 +233,101 @@ Host wia3002-ubuntu
     UserKnownHostsFile "$knownHosts"
     GlobalKnownHostsFile none
     StrictHostKeyChecking yes
+    UpdateHostKeys no
+    ClearAllForwardings yes
+    ForwardAgent no
     IdentitiesOnly yes
     BatchMode yes
     ConnectTimeout 4
     ServerAliveInterval 15
     ServerAliveCountMax 4
-"@ | Set-Content -LiteralPath $script:sshConfig -Encoding utf8
+"@ | Set-Content -LiteralPath $config -Encoding utf8
+    & (Join-Path $windows 'Run-Ubuntu-GUI.cmd') -NonInteractive
+    if ($LASTEXITCODE -ne 0) { throw 'Ubuntu QEMU could not start.' }
+    Write-Host 'Waiting for Ubuntu SSH. Sign in on the Ubuntu desktop if prompted.'
+    $deadline = [DateTimeOffset]::Now.AddMinutes(4)
+    do {
+        $probe = & $script:ssh -n -T -F $config wia3002-ubuntu 'test -r "$HOME/uav-nav-runtime/current/ubuntu-start.sh" && printf ready' 2>&1
+        if ($LASTEXITCODE -eq 0 -and ($probe -join "`n").Trim() -eq 'ready') { break }
+        if ([DateTimeOffset]::Now -ge $deadline) { throw "Ubuntu SSH or the managed project did not become ready. Last response: $probe" }
+        Start-Sleep -Seconds 3
+    } while ($true)
+    $script:sshConfig = $config
 }
 
 function Invoke-GuestCommand([string]$Command) {
-    & $script:ssh -F $script:sshConfig wia3002-ubuntu $Command | ForEach-Object { Write-Host $_ }
+    & $script:ssh -n -T -F $script:sshConfig wia3002-ubuntu $Command | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "Ubuntu command failed (exit $LASTEXITCODE): $Command" }
+}
+
+function New-GuestArchive {
+    $tar = (Get-Command tar.exe -CommandType Application).Source
+    $staging = Join-Path $sessionLog 'ubuntu-launcher-source'
+    New-Item -ItemType Directory -Path $staging -Force | Out-Null
+    $files = [ordered]@{ 'ubuntu-start.sh' = 'setup/ubuntu-desktop/start.sh' }
+    foreach ($name in 'desktop-action.sh', 'control.py', 'install-desktop.sh') {
+        $files[$name] = "setup/ubuntu-desktop/$name"
+    }
+    if (-not $windows) {
+        # Match the passive simulator payload used by setup/macos/bridge.py.
+        foreach ($name in 'setup/bootstrap-ubuntu.sh', 'setup/versions.env',
+            'src/uav_nav/__init__.py', 'src/uav_nav/core.py',
+            'simulation/run.sh', 'simulation/build_assets.py', 'simulation/launch.py',
+            'simulation/check.py', 'simulation/dashboard.html', 'simulation/monitor.py',
+            'simulation/verify_capture.py', 'simulation/verify_graph.py', 'simulation/verify_scan.py') {
+            $files["project/$name"] = $name
+        }
+    }
+    foreach ($name in $files.Keys) {
+        $source = Join-Path $repo $files[$name]
+        if ((Get-Item -LiteralPath $source).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing to package a linked file: $source"
+        }
+        $dest = Join-Path $staging $name
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dest))
+        [IO.File]::WriteAllText($dest, [IO.File]::ReadAllText($source).Replace("`r`n", "`n"))
+    }
+    $bundle = "ubuntu-launchers-$runId.tar"
+    $archive = Join-Path $sessionLog $bundle
+    $bundleFiles = @($files.Keys)
+    & $tar -cf $archive -C $staging @bundleFiles
+    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the Ubuntu launcher archive.' }
+    return $archive
 }
 
 function Update-GuestLaunchers {
     $scp = (Get-Command scp.exe -CommandType Application).Source
-    $tar = (Get-Command tar.exe -CommandType Application).Source
-    $source = Join-Path $repo 'setup\ubuntu-desktop'
-    $staging = Join-Path $sessionLog 'ubuntu-launcher-source'
-    New-Item -ItemType Directory -Path $staging -Force | Out-Null
-    $files = [ordered]@{ 'start.sh' = 'ubuntu-start.sh'; 'desktop-action.sh' = 'desktop-action.sh';
-        'control.py' = 'control.py'; 'install-desktop.sh' = 'install-desktop.sh' }
-    foreach ($name in $files.Keys) {
-        $content = [IO.File]::ReadAllText((Join-Path $source $name)).Replace("`r`n", "`n")
-        [IO.File]::WriteAllText((Join-Path $staging $files[$name]), $content)
+    $archive = New-GuestArchive
+    $bundle = Split-Path -Leaf $archive
+    if ($windows) {
+        $guestDeployment = Join-Path $PSScriptRoot 'Install-Guest-Launchers.sh'
+        $deployArgs = $bundle
+    } else {
+        $guestDeployment = Join-Path $PSScriptRoot 'Install-Passive-Guest.sh'
+        $deployArgs = "$bundle $((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant())"
     }
-    $bundle = "ubuntu-launchers-$runId.tar"
-    $archive = Join-Path $sessionLog $bundle
-    $bundleFiles = @($files.Values)
-    & $tar -cf $archive -C $staging @bundleFiles
-    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the Ubuntu launcher archive.' }
-    & $scp -F $script:sshConfig $archive "wia3002-ubuntu:uav-nav-runtime/$bundle"
+    & $scp -B -F $script:sshConfig $archive "wia3002-ubuntu:uav-nav-runtime/$bundle"
     if ($LASTEXITCODE -ne 0) { throw 'Could not transfer the Ubuntu launcher archive over verified SSH.' }
+    # Only the installer reads stdin. Interactive menus retain their own input.
     Get-Content -LiteralPath $guestDeployment -Raw |
-        & $script:ssh -F $script:sshConfig wia3002-ubuntu "tr -d '\r' | bash -s -- $bundle" |
+        & $script:ssh -T -F $script:sshConfig wia3002-ubuntu "tr -d '\r' | bash -s -- $deployArgs" |
         ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the Ubuntu English desktop launchers.' }
 }
 
 function Open-UbuntuDesktop {
-    if ($script:GuestPrepared) { return }
+    if ($script:GuestPrepared) {
+        $null = & $script:ssh -n -T -F $script:sshConfig wia3002-ubuntu "$guestShell demo-ready" 2>&1
+        if ($LASTEXITCODE -eq 0) { return }
+        $script:GuestPrepared = $false
+        $script:sshConfig = $null
+    }
     Initialize-GuestConnection
-    & (Join-Path $windows 'Run-Ubuntu-GUI.cmd') -NonInteractive
-    if ($LASTEXITCODE -ne 0) { throw 'Ubuntu QEMU could not start.' }
-    Write-Host 'Waiting for Ubuntu SSH. If the Ubuntu screen asks you to sign in, sign in in the QEMU window.'
-    $deadline = [DateTimeOffset]::Now.AddMinutes(4)
-    do {
-        $probe = & $script:ssh -F $script:sshConfig wia3002-ubuntu 'test -r "$HOME/uav-nav-runtime/current/ubuntu-start.sh" && printf ready' 2>&1
-        if ($LASTEXITCODE -eq 0 -and ($probe -join "`n").Trim() -eq 'ready') { break }
-        if ([DateTimeOffset]::Now -ge $deadline) { throw "Ubuntu SSH or the managed project did not become ready. Last response: $probe" }
-        Start-Sleep -Seconds 3
-    } while ($true)
     Update-GuestLaunchers
     Write-Host 'Waiting for the Ubuntu graphical session.'
     $deadline = [DateTimeOffset]::Now.AddMinutes(4)
     do {
-        $probe = & $script:ssh -F $script:sshConfig wia3002-ubuntu "$guestShell demo-ready" 2>&1
+        $probe = & $script:ssh -n -T -F $script:sshConfig wia3002-ubuntu "$guestShell demo-ready" 2>&1
         if ($LASTEXITCODE -eq 0) { Write-Host ($probe -join "`n"); break }
         if ([DateTimeOffset]::Now -ge $deadline) { throw "Ubuntu graphical desktop did not become ready. Last response: $probe" }
         Start-Sleep -Seconds 4

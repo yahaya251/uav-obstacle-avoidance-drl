@@ -18,13 +18,13 @@ if(!$VerifyOnly){
             if(Test-Path -LiteralPath (Join-Path $out 'training.json')){Write-Host "Preserving $setting seed $runSeed";continue}
             if(Test-Path -LiteralPath $out){throw "Partial training at $out. Inspect the log before retrying."}
             Write-Host "Post-selection comparison $setting $runSeed $(Get-Date -Format HH:mm:ss)"
-            & $python -B -u (Join-Path $src 'fit.py') --output $out --cell $setting --seed $runSeed 2>&1|Tee-Object (Join-Path $target "$setting-$runSeed.log")
+            & $python -B -u (Join-Path $root 'isaac_lab\windows_process.py') (Join-Path $src 'fit.py') --output $out --cell $setting --seed $runSeed 2>&1|Tee-Object (Join-Path $target "$setting-$runSeed.log")
             if($LASTEXITCODE -or !(Test-Path -LiteralPath "$out\training.json")){throw "Incomplete training at $out"}
         }
     }
     if($TrainOnly){Write-Host 'Training complete. The deployment is unchanged.';return}
     if(!(Test-Path -LiteralPath "$target\manifest.json")){
-        & $python -B -u (Join-Path $src 'evaluate.py') $dir 2>&1 |Tee-Object (Join-Path $target 'evaluate.log')
+        & $python -B -u (Join-Path $root 'isaac_lab\windows_process.py') (Join-Path $src 'evaluate.py') $dir 2>&1 |Tee-Object (Join-Path $target 'evaluate.log')
         if($LASTEXITCODE){throw 'Secondary evaluation stopped.'}
     }
 }

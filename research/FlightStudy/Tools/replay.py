@@ -180,7 +180,19 @@ def fingerprint():
         "Tools/replay.py", "Tools/orbit.py", "Tools/publish.py", "Tools/all_lab.py", "Tools/effect.py",
         "Display/all.html.in", "Display/compare.html.in", "Display/Orbit.html.in",
         "Guidance/compare.html.in", "Guidance/review.py")]
-    return {f.name:sha(f) for f in sources}
+    return {f.relative_to(APP).as_posix():sha(f) for f in sources}
+
+
+def verify_cache():
+    require(not DEMO.is_symlink() and DEMO.resolve()==DEMO and (DEMO/"replay-index.json").is_file(),
+            "Reserved replay folder already exists. Preserve it and move it outside Runs before building.")
+    manifest = read(DEMO/"replay-index.json")
+    require(manifest["inputs"]==MANIFEST, "Different inputs in the reserved replay folder.")
+    for key,digest in manifest["files"].items():
+        path=(DEMO/key).resolve()
+        require(path.is_relative_to(DEMO) and sha(path)==digest, "Changed rendered file "+key)
+    verify_inputs(DEMO)
+    return manifest
 
 
 def main():
@@ -197,21 +209,31 @@ def main():
         print("Reused the selected actor and recorded Isaac evaluation. New PX4 runs require raw logs.")
         return
     verify_fixtures()
-    if not DEMO.exists():
+    cache = verify_cache() if DEMO.exists() else None
+    if not cache or cache["code"] != fingerprint():
+        if cache:
+            # Only migrate a pristine generated preview. Never move a measured study.
+            paths=list(DEMO.rglob("*"))
+            require(all(p.resolve()==p and not p.is_symlink() for p in paths), "Linked preview item")
+            require({p.relative_to(DEMO).as_posix() for p in paths if p.is_file()} ==
+                    set(cache["files"]) | {"replay-index.json"} and read(DEMO/"study.json").get("replay") is True,
+                    "Preserve additional local files and move the existing preview aside before rebuilding.")
         tmp = Path(tempfile.mkdtemp(prefix="preview-", dir=OUTPUT))
         write_views(tmp)
         files = {f.relative_to(tmp).as_posix():sha(f) for f in sorted(tmp.rglob("*")) if f.is_file()}
         put(tmp/"replay-index.json", dict(inputs=MANIFEST, files=files, code=fingerprint()))
-        tmp.rename(DEMO)
-    require(not DEMO.is_symlink() and (DEMO/"replay-index.json").is_file(),
-            "Reserved replay folder already exists. Preserve it and move it outside Runs before building.")
-    manifest = read(DEMO/"replay-index.json")
-    require(manifest["inputs"] == MANIFEST and manifest["code"] == fingerprint(),
-            "The local viewer version changed. Move Runs/study01 aside and run again.")
-    for key, digest in manifest["files"].items():
-        path = (DEMO / key).resolve()
-        require(path.is_relative_to(DEMO) and sha(path) == digest, "Changed rendered file " + key)
-    verify_inputs(DEMO)
+        previous=tmp.with_name(tmp.name+"-previous")
+        if cache:
+            require(verify_cache()==cache, "Preview changed during rebuild")
+            DEMO.rename(previous)
+            print("Previous verified preview preserved at",previous)
+        try:
+            tmp.rename(DEMO)
+        except OSError:
+            if cache and not DEMO.exists():
+                previous.rename(DEMO)
+            raise
+        require(verify_cache()["code"]==fingerprint(), "Changed viewer while building preview")
     print("Recorded replay ready. No simulator was started. Open", DEMO / "Compare.html")
     if args.open:
         import webbrowser

@@ -8,10 +8,13 @@ set "flight_pwsh=%ProgramFiles%\PowerShell\7\pwsh.exe"
 if exist "%flight_pwsh%" goto run
 set "flight_pwsh=pwsh.exe"
 where.exe /q pwsh.exe
-if not errorlevel 1 goto run
-echo Install PowerShell 7 or set UAV_WINDOWS_PWSH to its executable.
-set "rc=1"
-goto finish
+if not errorlevel 1 (
+    set "flight_pwsh=pwsh.exe"
+    goto run
+)
+call "%~dp0Setup-Windows.cmd" -Mode Tools
+if errorlevel 1 exit /b 1
+set "flight_pwsh=%~dp0.windows\powershell\pwsh.exe"
 
 :run
 "%flight_pwsh%" -NoLogo -NoProfile -File "%~dp0setup\flight-guest\Open-Guest.ps1" %*

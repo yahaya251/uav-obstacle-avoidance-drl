@@ -1,6 +1,6 @@
 # UAV Obstacle Avoidance in Unknown Static Layouts
 
-[Flight study](research/FlightStudy) · [Offline replay](Run-Flight-Review.cmd) · [Windows stages](Run-Complete-Steps.cmd) · [Ubuntu guest](setup/flight-guest) · [macOS](setup/macos)
+[Clean install and demonstration](docs/clean-install.md) · [Flight study](research/FlightStudy) · [Offline replay](Run-Flight-Review.cmd) · [Windows stages](Run-Complete-Steps.cmd) · [Ubuntu guest](setup/flight-guest) · [macOS](setup/macos)
 
 The flight study adds a separate, local-only ROS 2 and PX4 SITL experiment. Run `python -m pip install -e ".[flight]"` and `python research/FlightStudy/Tools/replay.py` for the recorded six-scene viewer in `research/FlightStudy/Runs/study01/Compare.html`. The replay uses exported trajectories and inference weights. New training and PX4 capture require dedicated simulator environments.
 

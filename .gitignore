@@ -39,3 +39,5 @@ guest.conf
 *.pptx
 *.pdf
 *.tex
+seed.raw
+server-identity*

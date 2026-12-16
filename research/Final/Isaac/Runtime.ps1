@@ -8,6 +8,9 @@ $lab=Join-Path $repo 'isaac_lab'
 $python=Get-FlightPython -Isaac
 if ($env:OMNI_KIT_ACCEPT_EULA -cne 'yes') {
     Write-Host 'https://docs.isaacsim.omniverse.nvidia.com/6.2.0/common/NVIDIA_Omniverse_License_Agreement.html'
+    if (Get-Variable -Name NonInteractive -ValueOnly -ErrorAction SilentlyContinue) {
+        throw 'Non-interactive Kit launch requires prior license acceptance. Run interactively to review the license.'
+    }
     if ((Read-Host 'If you accept the NVIDIA license for this process, type YES') -cne 'YES') {
         throw 'License acceptance is required to launch Isaac Lab.'
     }

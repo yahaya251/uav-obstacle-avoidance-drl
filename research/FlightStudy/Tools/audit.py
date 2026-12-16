@@ -8,7 +8,7 @@ CROSS=STUDY.parent/"CrossSim"
 sys.path[:0]=[str(STUDY/"Sim"),str(STUDY/"Policy"),str(CROSS/"Policy"),str(ROOT/"isaac_lab")]
 import controller,frozen,approach
 import numpy as np
-from escape_protocol import exit_plane,exited
+from escape_protocol import counts,exit_plane,exited
 from select_model import validate
 read=lambda p:json.loads(p.read_bytes())
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
@@ -60,8 +60,23 @@ def check_recorder(c,power,nav):
 def impact_candidate(folder):
     c=folder/"capture"
     if not (c/"events.jsonl").is_file():return False
-    return any(e.get("event")=="terminal" and e["outcome"]=="collision"
-               for e in map(json.loads,(c/"events.jsonl").read_bytes().splitlines()))
+    events=list(map(json.loads,(c/"events.jsonl").read_bytes().splitlines()))
+    return any(e["event"]=="terminal" and e["outcome"]=="collision" for e in events)
+
+def verify_post_contact_stop(stop,term,rows,poses,log):
+    """Preserve a measured collision, never award a completed integration."""
+    require(stop["phase"]=="land" and stop["sim_s"]>term["sim_s"] and
+            term["outcome"]=="collision" and rows[-1]["phase"]=="land","Stop before terminal contact")
+    require(abs(stop["sim_s"]-rows[-1]["sim_s"])<.25,"Missing stop samples")
+    if stop["reason"]=="outside_arena":
+        require("Simulation stopped at the arena boundary" in log and any(
+            abs(p["sim_s"]-stop["sim_s"])<.0001 and
+            (max(abs(p["x"]),abs(p["y"]))>6. or not -.2<=p["z"]<=3.8)
+            for p in poses),"No measured post-contact excursion")
+    else:
+        begin=next(r["sim_s"] for r in rows if r["phase"]=="land")
+        require(stop["reason"]=="landing_deadline" and "Landing incomplete after 18 simulation seconds" in log
+                and 17.999<=stop["sim_s"]-begin<18.25,"Unconfirmed simulator stop")
 
 def inspect(folder,base):
     c=folder/"capture"
@@ -72,9 +87,14 @@ def inspect(folder,base):
     status=read(folder/"status.json")
     require(status["name"]==folder.name and status["power"]==0,"Flight archive mismatch")
     impact=not status["accepted"]
+    events=[json.loads(s) for s in (c/"events.jsonl").read_bytes().splitlines()]
+    stopped=events[-1]["event"]=="unrecovered_stop"
+    require(not stopped or (impact and status["simulation"]!=0),"Stop reported as completed")
     if impact:
         require(impact_candidate(folder) and not (c/"result.json").exists(),"Unclassified rejection")
-        require("SITL timeout in land" in (c/"feedback.log").read_text(errors="replace"),"Unexpected failure")
+        feedback_log=(c/"feedback.log").read_text(errors="replace")
+        tipped="Recovery stopped after disarmed impact" in feedback_log
+        require(stopped or tipped or "SITL timeout in land" in feedback_log,"Unexpected failure")
         result=None
     else:
         require(status["simulation"]==0,"Invalid simulation")
@@ -117,14 +137,25 @@ def inspect(folder,base):
     obstacles=world.findall("model[@name='arenas']/link/collision")
     posts=[x for x in obstacles if x.get("name").startswith("post")]
     require(len(posts)==len(layout["obstacles"]) and len(obstacles)==len(posts)+5,"Incorrect arena")
+    walls={item.get("name"):item for item in obstacles if item.get("name").startswith("edge_")}
+    bounded=world.findtext("model[@name='arenas']/link/collision[@name='floor']/geometry/box/size")=="20 20 2"
+    if bounded:
+        for axis in ("x","y"):
+            for i,sign in enumerate((-1,1)):
+                wall=walls[f"edge_{axis}{i}"]
+                pos=list(map(float,wall.findtext("pose").split()))
+                size=list(map(float,wall.findtext("geometry/box/size").split()))
+                require(near(pos,([7*sign,0] if axis=="x" else [0,7*sign])+[4.5,0,0,0]) and
+                        near(size,[2,16,10] if axis=="x" else [16,2,10]),"Wrong containment wall")
     for obj,row in zip(posts,layout["obstacles"]):
         require(near(list(map(float,obj.findtext("pose").split()))[:2]+[float(obj.findtext("geometry/cylinder/radius"))],row),"Obstacle discrepancy")
     log=(c/"px4.log").read_text(errors="replace")
-    require(all(v in log for v in ("Takeoff detected","Landing detected","Disarmed by landing")),"PX4 state incomplete")
+    require("Takeoff detected" in log,"PX4 takeoff missing")
+    if not stopped:
+        require("Landing detected" in log and "Disarmed by landing" in log,"PX4 state incomplete")
     require("battery unhealthy" not in log.lower() and power["passed"] and not power["battery_messages"]
             and power["parameters"]["SIM_BAT_ENABLE"]==1 and not power["battery_health_flag_s"]
             and power["longest_gap_s"]<=1.5 and power["updates"]>10,"Battery evidence")
-    events=[json.loads(s) for s in (c/"events.jsonl").read_bytes().splitlines()]
     def event(name):return next(e for e in events if e["event"]==name)
     start=event("navigation")["sim_s"]
     term=event("terminal")
@@ -138,16 +169,28 @@ def inspect(folder,base):
         confirm.append(j)
     require(confirm==sorted(confirm) and len(set(confirm))==3,"ACK order")
     rows=numerical(c/"trace.csv")
+    if bounded:
+        require(all(max(abs(r["gz_x"]),abs(r["gz_y"]))<=6 and -.2<=r["gz_z"]<=3.8 for r in rows),"Outside arena")
     require(len(rows)>80 and (impact or result["samples"]==len(rows)),"Sample count")
     require([k for k,_ in itertools.groupby(rows,key=lambda r:r["phase"])]==["stream","climb","nav","brake","land"],"Missing stages")
     require(all(a["wall_s"]<b["wall_s"] and a["sim_s"]<=b["sim_s"] for a,b in zip(rows,rows[1:])),"Video time")
-    require(rows[0]["armed"]==rows[-1]["armed"]==0 and rows[-1]["landed"]==1,"Missing landed or disarmed state")
-    residual=abs(rows[-1]["gz_z"]-rows[0]["gz_z"])
-    touchdown=next(r["sim_s"] for r in rows if r["phase"]=="land" and r["armed"]==0 and r["landed"])
-    if not impact:require(residual<.12,"Landing")
+    require(rows[0]["armed"]==0,"Armed at start")
+    residual=touchdown=None
+    if stopped:
+        require(bounded and "observe.cc" in cfg["files"] and events[confirm[-1]]["sim_s"]<=events[-1]["sim_s"],
+                "Unverified simulation stop")
     else:
+        require(rows[-1]["armed"]==0 and rows[-1]["landed"]==1,"Missing landed or disarmed state")
+        residual=abs(rows[-1]["gz_z"]-rows[0]["gz_z"])
+        touchdown=next(r["sim_s"] for r in rows if r["phase"]=="land" and r["armed"]==0 and r["landed"])
+    if not impact:require(residual<.12,"Landing")
+    elif not stopped:
         require(residual>=.12 and "Attitude failure" in log and "Disarmed by landing" in log,"No evidence of abnormal landing")
         require(all(r["armed"]==0 for r in rows if r["sim_s"]>touchdown),"Rearm after touchdown")
+        if tipped:
+            require(events[-1]["event"]=="recovery_stopped" and events[-1]["reason"]=="tipped" and
+                    rows[-1]["sim_s"]-touchdown>=2.999 and abs(events[-1]["sim_s"]-rows[-1]["sim_s"])<.001,
+                    "Incomplete post-impact evidence")
     nav=[r for r in rows if r["phase"]=="nav"]
     require(all(r["armed"]==1 and r["nav_state"]==14 and r["landed"]==0 and r["xy_valid"]==r["z_valid"]==1 and
             r["failsafe"]==0 for r in nav),"Offboard feedback")
@@ -172,9 +215,27 @@ def inspect(folder,base):
         hits=[(r["sensor"],float(r["sim_s"]),r["a"],r["b"]) for r in csv.DictReader(fp) if "wia_link_x500" in (r["a"]+r["b"])]
     require(any(s=="floor" and t<armed for s,t,*_ in hits) and any(s=="floor" and t>nav[-1]["sim_s"] for s,t,*_ in hits),"Missing positive floor check")
     physical=[h for h in hits if start<=h[1]<=nav[-1]["sim_s"]]
+    # Contact and pose callbacks are independent. A collision event can latch
+    # before the corresponding pose reaches the observer. Match only the next
+    # native pose (at most one 8 ms sample), before the first braking sample.
+    # Keep the actual contact time and never convert a failed run to success.
+    alignment={}
+    if not physical and term["outcome"]=="collision" and pose_gap is not None:
+        last_nav=nav[-1]["sim_s"]
+        following=next((p["sim_s"] for p in poses if p["sim_s"]>last_nav+1e-6),None)
+        brake=next(r["sim_s"] for r in rows if r["phase"]=="brake")
+        if following is not None and following<=min(last_nav+.008,brake)+1e-6:
+            physical=[h for h in hits if h[0].startswith(("post","edge")) and
+                      abs(h[1]-following)<1e-6 and h[1]>last_nav]
+            if physical:
+                alignment["contact_pose_offset_s"]=round(physical[0][1]-last_nav,6)
     if impact:
         require(physical and any(h[0].startswith("post") or h[0].startswith("edge") for h in physical),"No native obstacle contact")
-        require(any(s=="floor" and t>touchdown for s,t,*_ in hits),"Missing post-disarm ground contact")
+        if stopped:
+            verify_post_contact_stop(events[-1],term,rows,poses,feedback_log)
+            alignment.update(recovery_status=events[-1]["reason"],navigation_only=True)
+        else:
+            require(any(s=="floor" and t>touchdown for s,t,*_ in hits),"Missing post-disarm ground contact")
     x0=rows[0]
     tracker=detour.Tracker() if profile=="guidance" else approach.Tracker() if profile=="transfer" else controller.Tracker()
     decisions=[json.loads(line) for line in (c/"decisions.jsonl").read_bytes().splitlines()]
@@ -219,11 +280,11 @@ def inspect(folder,base):
              round(r["east"]-x0["east"]+layout["start"][0],5),round(r["north"]-x0["north"]+layout["start"][1],5),
              round(x0["down"]-r["down"],5),round(r["voltage"],4),r["phase"]] for r in rows]
     times=sorted(d["policy_us"] for d in decisions)
-    return dict(**({"redirects":tracker.redirects} if profile=="guidance" else {}),layout=key,method=m,profile=profile,projected=getattr(tracker,"projected",0),
+    return dict(**alignment,**({"redirects":tracker.redirects} if profile=="guidance" else {}),layout=key,method=m,profile=profile,projected=getattr(tracker,"projected",0),
         max_projection=getattr(tracker,"max_delta",0.),outcome=outcome,exit_s=exit_t,nav_s=timing,post_exit_s=timing-exit_t if exit_t else None,
         goal_m=distances[-1],path_m=paths(positions),displacement_m=math.dist(positions[0][:2],last[:2]),
         min_clearance_m=min(clearance(layout,*p[:2]) for p in positions),contacts=len(physical),
-        integration_pass=not impact,disarm_s=round(touchdown-start,6),landing_offset_m=residual,
+        integration_pass=not impact,disarm_s=None if stopped else round(touchdown-start,6),landing_offset_m=residual,
         first_contact=list(physical[0]) if physical else None,
         contact_nav_s=round(physical[0][1]-start,5) if physical else None,
         floor_confirmed=True,acknowledgements=3,guard_steps=sum(d["guard"] for d in decisions),
@@ -272,6 +333,25 @@ def verify_selection(base,winner):
     require(winner["trainer_adapter_sha256"]==sha(STUDY/"Policy/train.py") and winner["protocol_sha256"]==sha(STUDY/"Protocol.json"),"Protocol changed")
     require(sha(base/"actor_v2.json")==winner["actor_sha256"] and sha(base/f"seed{winner['seed']}/ppo.zip")==winner["model_sha256"],"Selected weights changed")
 
+def split_results(base, episodes):
+    """Recompute outcomes from validated traces, including the exported actor path."""
+    manifest = read(base / "isaac/manifest.json")
+    groups = read(base / "isaac/layouts.json")
+    result = {}
+    for method in ("APF", "PPO-v1", "PPO"):
+        result[method] = {}
+        for split, layouts in groups.items():
+            rows = [r for r in episodes if r["controller"] == method and r["split"] == split]
+            require(len(rows) == len(layouts) and {r["layout_id"] for r in rows} == {r["id"] for r in layouts},
+                    "Incomplete Isaac controller / layout matrix")
+            # Portable paths omit redundant family labels. Recover them from the verified layouts.
+            families = {r["id"]: r["family"] for r in layouts}
+            result[method][split] = counts([dict(r, family=families[r["layout_id"]]) for r in rows])
+    if not manifest.get("replay") or "split_counts" in manifest:
+        require(manifest.get("split_counts") == result, "Incorrect Isaac outcome counts")
+    return result
+
+
 def build(base,locations,transfer=False):
     index=base/"Transfer" if transfer else base
     winner=read(base/"winner.json")
@@ -306,7 +386,7 @@ def build(base,locations,transfer=False):
     return dict(verified=True,profile="transfer" if transfer else "registered",
         transfer_plan=sha(STUDY/"Transfer.json") if transfer else None,integration_pass=len(accepted),incidents=incidents,impact_review=sha(STUDY/"ImpactReview.json"),amendment=sha(STUDY/"Measurement.json"),frames="Gazebo ENU metres, times relative to navigation",layouts=[BANK[k] for k in ORDER],
         winner=winner,flights=sessions,isaac=[e for e in episodes if e["split"]=="paired"],
-        splits=read(base/"isaac/manifest.json")["split_counts"])
+        splits=split_results(base, episodes))
 
 if __name__=="__main__":
     b=Path(sys.argv[1]).resolve()

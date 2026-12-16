@@ -6,15 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $runArguments = $args
 $repo = Split-Path -Parent $PSScriptRoot
-$repoParent = Split-Path -Parent $repo
-$runtimeHome = $repo
-if ((Split-Path -Leaf $repoParent) -eq 'github') {
-    $workspace = Split-Path -Parent $repoParent
-    if ($workspace -and (Test-Path -LiteralPath (Join-Path $workspace 'START_HERE.md') -PathType Leaf)) {
-        $runtimeHome = $workspace
-    }
-}
-$runtime = Join-Path $runtimeHome '.windows'
+$runtime = Join-Path $repo '.windows'
 $venv = Join-Path $runtime 'isaac'
 if ($env:UAV_ISAAC_VENV) {
     $venv = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:UAV_ISAAC_VENV)
@@ -62,7 +54,7 @@ if ($Action -eq 'run') {
         if (-not $env:WARP_CACHE_PATH) {
             $env:WARP_CACHE_PATH = Join-Path $runtime 'warp'
         }
-        & $python (Join-Path $PSScriptRoot 'run.py') @runArguments
+        & $python -B -u (Join-Path $PSScriptRoot 'windows_process.py') (Join-Path $PSScriptRoot 'run.py') @runArguments
         exit $LASTEXITCODE
     } finally {
         $env:UAV_ISAAC_PORTABLE_ROOT = $savedPortableRoot

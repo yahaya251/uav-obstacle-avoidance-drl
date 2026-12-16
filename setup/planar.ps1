@@ -15,14 +15,7 @@ if ($Action -eq 'help') {
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$repoParent = Split-Path -Parent $root
-$workspace = [IO.Path]::GetFullPath((Join-Path $root '..\..'))
-$runtimeHome = $root
-if ((Split-Path -Leaf $repoParent) -eq 'github' -and
-    (Test-Path -LiteralPath (Join-Path $workspace 'START_HERE.md') -PathType Leaf)) {
-    $runtimeHome = $workspace
-}
-$runtime = Join-Path $runtimeHome '.windows'
+$runtime = Join-Path $root '.windows'
 
 $venv = Join-Path $root '.venv-planar'
 if ($env:UAV_PLANAR_VENV) {

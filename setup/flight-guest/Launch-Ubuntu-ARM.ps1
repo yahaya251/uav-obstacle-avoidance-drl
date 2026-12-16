@@ -47,16 +47,25 @@ if ($LASTEXITCODE -ne 0 -or $details.format -ne 'qcow2' -or $details.'backing-fi
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $append = "root=$rootSpec ro console=tty1 console=ttyAMA0 net.ifnames=0"
+$net = 'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:25196-:22'
+$seed = Join-Path $runtime 'seed.raw'
+if (Test-Path -LiteralPath $seed -PathType Leaf) {
+    $net += ',mac=52:54:00:a8:16:01'
+}
 # Start-Process joins arguments into one command line, so quote each path and kernel parameter group.
 $guestArgs = @(
     '-name', ('"' + $guestName + '"'), '-L', ('"' + $share + '"'),
     '-M', 'virt', '-cpu', 'max', '-accel', 'tcg,thread=multi', '-smp', '8', '-m', '16G',
     '-kernel', ('"' + $kernel + '"'), '-initrd', ('"' + $initrd + '"'), '-append', ('"' + $append + '"'),
     '-drive', ('"if=none,id=osdisk,format=qcow2,file=' + $disk + '"'), '-device', 'virtio-blk-pci,drive=osdisk',
-    '-nic', 'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:25196-:22',
+    '-nic', $net,
     '-device', "virtio-gpu-pci,xres=$displayWidth,yres=$displayHeight", '-device', 'virtio-keyboard-pci', '-device', 'virtio-tablet-pci',
     '-display', 'gtk,show-tabs=on,zoom-to-fit=on', '-serial', ('"file:' + (Join-Path $runtime "ubuntu-serial-$stamp.log") + '"')
 )
+if (Test-Path -LiteralPath $seed -PathType Leaf) {
+    $guestArgs += @('-drive', ('"if=none,id=cidata,format=raw,readonly=on,file=' + $seed + '"'),
+                    '-device', 'virtio-blk-pci,drive=cidata')
+}
 $guest = Start-Process -FilePath $qemu -ArgumentList $guestArgs -WorkingDirectory $runtime -WindowStyle Normal -RedirectStandardOutput (Join-Path $runtime "qemu-stdout-$stamp.log") -RedirectStandardError (Join-Path $runtime "qemu-stderr-$stamp.log") -PassThru
 if ($guest.WaitForExit(1500)) { throw "Ubuntu GUI exited while starting. See qemu-stderr-$stamp.log." }
 $guest.Id | Set-Content -LiteralPath $pidPath

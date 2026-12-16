@@ -42,7 +42,8 @@ if [[ "$mode" != check ]]; then
     done
     if [[ "$mode" == install ]]; then
         bash "$setup/bootstrap-ubuntu.sh" install
-        sudo apt-get install -y build-essential pkg-config python3-venv python3-numpy \
+        sudo --preserve-env=DEBIAN_FRONTEND,NEEDRESTART_MODE apt-get install -y \
+            build-essential pkg-config python3-venv python3-numpy \
             python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 fonts-dejavu-core \
             xdg-utils xdg-user-dirs desktop-file-utils libglib2.0-bin dbus-user-session \
             libgl1-mesa-dri util-linux procps
@@ -50,7 +51,7 @@ if [[ "$mode" != check ]]; then
             [[ ! -e "$base/python" ]] || die 'Existing Python directory preserved.'
             /usr/bin/python3 -m venv --system-site-packages "$base/python"
         fi
-        "$base/python/bin/python3" -m pip install pyulog==1.4.0 pymavlink
+        "$base/python/bin/python3" -m pip install numpy==1.26.4 pyulog==1.4.0 pymavlink
     else
         bash "$setup/bootstrap-ubuntu.sh" check
     fi

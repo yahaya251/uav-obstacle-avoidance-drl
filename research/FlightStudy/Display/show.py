@@ -32,11 +32,19 @@ def arena():
     link=ET.SubElement(board,"link",name="board")
     for i,x in enumerate(OFF):
         col=(".93 .29 .72 1",".03 .86 .97 1")[i]
-        solid(link,"floor%d"%i,(x,0,-.05),".14 .225 .32 1",size="12.12 12.12 .10")
+        solid(link,"floor%d"%i,(x,0,-.05),".14 .225 .32 1",size="12.32 12.32 .10")
+        # The inner faces mark the actual 12 m square. Use a cutaway on the
+        # camera side so avoidance paths stay visible. All rails are visual only.
+        wall=".20 .33 .46 1"
+        rim=".53 .69 .79 1"
         for j,side in enumerate((-1,1)):
-            solid(link,"side%d%d"%(i,j),(x+6.05*side,0,.11),".24 .37 .51 1",size=".1 12.1 .22")
-            solid(link,"end%d%d"%(i,j),(x,6.05*side,.11),".24 .37 .51 1",size="12.12 .1 .22")
-        solid(link,"key%d"%i,(x,-5.85,.08),col,size="10.9 .095 .08")
+            edge=x+6.08*side
+            solid(link,"side%d%d"%(i,j),(edge,0,.30),wall,size=".16 12 .60")
+            solid(link,"rail%d%d"%(i,j),(edge,0,.62),rim,size=".16 12 .04")
+        solid(link,"back%d"%i,(x,6.08,.30),wall,size="12.32 .16 .60")
+        solid(link,"back_rail%d"%i,(x,6.08,.62),rim,size="12.32 .16 .04")
+        solid(link,"front%d"%i,(x,-6.08,.08),wall,size="12.32 .16 .16")
+        solid(link,"front_rail%d"%i,(x,-6.08,.18),col,size="12.32 .16 .04")
         for j in range(-5,6):
             solid(link,"tick%d_%d"%(i,j+5),(x+j,-5.55,.035),".45 .61 .69 1",size=".045 .19 .03")
     ET.ElementTree(sdf).write(HERE/"recorded.sdf",encoding="utf-8",xml_declaration=True)
@@ -77,6 +85,14 @@ def glyphs(label):
             active[seg]=j
         last=active
     return width,rects
+
+def navigation_trace(record):
+    """Keep the measured navigation interval, including its terminal pose."""
+    points=[p for p in record["trace"] if p[-1]=="nav" and 0<=p[0]<=record["nav_s"]+.0001]
+    if not points:
+        raise ValueError("No navigation samples for "+record["layout"]+" "+record["method"])
+    return points
+
 
 def replay():
     data=json.loads((HERE/"pairs.json").read_bytes())
@@ -134,6 +150,7 @@ def replay():
         cycle+=1
         names=("APF-VG","PPO") if data["profile"]=="guidance" else NAMES
         pair=[runs[layout["id"],n] for n in names]
+        traces=[navigation_trace(r) for r in pair]
         text=layout["family"].replace("_"," ").upper()+"   "+str(layout["layout_seed"])
         emit("reset")
         time.sleep(.22)
@@ -141,35 +158,35 @@ def replay():
         for j,dx in enumerate(OFF):
             for x,y,r in layout["obstacles"]:emit("post",x+dx,y,r)
             emit("goal",layout["goal"][0]+dx,layout["goal"][1])
-            emit("label",j+2,dx,-5.13,.2,names[j]+"   /   TAKEOFF")
-        now=min(next(pt[0] for pt in r["trace"] if pt[3]>.08) for r in pair)-1.
-        end=max(min(r["trace"][-1][0],r["disarm_s"]+1.5) for r in pair)
-        print("Replay",cycle,layout["id"],data["profile"],names[0]+" left, PPO right",flush=True)
+            emit("label",j+2,dx,-5.13,.2,names[j]+"   /   OBSTACLE AVOIDANCE")
         ii=[0,0]
         last=[None,None]
-        states=[None,None]
+        finished=[False,False]
         count=0
-        # Fixed increments preserve all turns if the host runs slowly.
-        while now<end+.18:
+        # Both clocks start at navigation. Hold each measured endpoint while
+        # the other controller finishes, without replaying recovery or landing.
+        while not all(finished):
             if gui.poll() is not None:return
             started=time.monotonic()
+            now=count*.16
             for j,r in enumerate(pair):
-                tr=r["trace"]
+                if finished[j]:continue
+                tr=traces[j]
                 while ii[j]+1<len(tr) and tr[ii[j]+1][0]<=now:ii[j]+=1
-                t,x,y,z,state=tr[ii[j]]
-                draw=int(t>=0 and state=="nav" and (last[j] is None or math.dist(last[j],(x,y))>.12))
+                x,y,z=tr[ii[j]][1:4]
+                finished[j]=ii[j]==len(tr)-1
+                draw=int(last[j] is None or math.dist(last[j],(x,y))>.12 or finished[j])
                 if draw:last[j]=(x,y)
                 emit("pose",j,x+OFF[j],y,max(z,0.),draw)
-                status="TAKEOFF" if t<0 else "NAVIGATION" if state=="nav" else r["outcome"].upper()+"  "+format(r["nav_s"],".1f")+" s"
-                if t>=r["nav_s"] and not r["integration_pass"]:status="CONTACT / TIPPED" if t>=r["disarm_s"] else "CONTACT / RECOVERY"
-                if status!=states[j]:
+                if finished[j]:
+                    status=r["outcome"].upper()+"  "+format(r["nav_s"],".1f")+" s"
                     emit("label",j+2,OFF[j],-5.13,.2,names[j]+"   /   "+status)
-                    states[j]=status
-            now+=.16
+            if count==0:
+                print("Replay",cycle,layout["id"],data["profile"],names[0]+" left, PPO right",flush=True)
             count+=1
             time.sleep(max(.005,.095-(time.monotonic()-started)))
         print("Completed",cycle,layout["id"],"frames",count,"outcomes",*[r["outcome"] for r in pair],flush=True)
-        time.sleep(2)
+        time.sleep(.65)
 
 tasks=[]
 if __name__=="__main__":

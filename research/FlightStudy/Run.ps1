@@ -5,7 +5,7 @@ param(
     [Parameter(Position=0)][Alias('Step')][string]$Stage='',
     [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Study='',
     [ValidatePattern('^[a-z0-9_-]+\+(APF|PPO|PPO-v1|APF-VG)$')][string]$Case='u_trap-50009+PPO',
-    [switch]$Offline,[switch]$NonInteractive,[switch]$UseExistingResults,[switch]$Train,[switch]$Show,[switch]$MainOnly,[switch]$Approach
+    [switch]$Offline,[switch]$NonInteractive,[switch]$UseExistingResults,[switch]$Train,[switch]$Show,[switch]$MainOnly,[switch]$Approach,[switch]$Resume
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -83,21 +83,61 @@ function Resume-Study {
         $script:run=$name
     }
 }
+function Assert-StudySource([bool]$LocalTraining) {
+    $dir=Get-StudyFolder
+    if(!(Test-Path -LiteralPath $dir -PathType Container)){
+        if($Resume){throw 'No study to resume. Remove -Resume for a first run.'}
+        return
+    }
+    if(!(Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1)){return}
+    if($Workflow -in 'Full','Test' -and !$Resume){
+        throw 'Study folder already contains data. Use a new name, -UseExistingResults or -Resume with the original workflow.'
+    }
+    $winner=Join-Path $dir 'winner.json'
+    if(Test-Path -LiteralPath $winner -PathType Leaf){
+        $info=Get-Content -LiteralPath $winner -Raw | ConvertFrom-Json
+        $trained=$info.PSObject.Properties.Name -contains 'scores'
+        if($trained -ne $LocalTraining){
+            throw 'This study uses a different actor source. Resume with the original workflow or choose a new name.'
+        }
+    }elseif(!$LocalTraining -or !(Test-Path -LiteralPath (Join-Path $dir 'seed7/training.json'))){
+        throw 'Unrecognized or incomplete study. Preserve this folder and choose a new study name.'
+    }
+}
 function New-Study([switch]$ReuseActor) {
     if(!$Study){$script:run="run-$(Get-RunToken)"}
     if($script:run -eq $published){throw 'The verified study is immutable. Use a different name.'}
+    if($Workflow -in 'Steps','WindowsSteps'){Assert-StudySource (!$ReuseActor)}
     $dir=Get-StudyFolder
     if(!(Test-Path -LiteralPath $dir)){
         New-Item -ItemType Directory -Path $dir|Out-Null
-        if($ReuseActor){
-            if(!$py){$py=Get-FlightPython}
-            & $py -B -I (Join-Path $base 'Tools\replay.py') --inputs-only $dir
-            if($LASTEXITCODE){throw 'Could not verify the selected actor and evaluation inputs.'}
-        }
+    }
+    if($ReuseActor -and !(Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1)){
+        if(!$py){$py=Get-FlightPython}
+        & $py -B -I (Join-Path $base 'Tools\replay.py') --inputs-only $dir
+        if($LASTEXITCODE){throw 'Could not verify the selected actor and evaluation inputs.'}
     } elseif(Test-Path -LiteralPath (Join-Path $dir study.json)){
         throw "Study $script:run is complete. Use -UseExistingResults or choose a new study."
     }
     Set-ActiveStudy
+}
+function Restore-StudyViews {
+    $dir=Get-StudyFolder
+    if($script:run -ne $published -and !$UseExistingResults){
+        if(!(Test-Path -LiteralPath (Join-Path $dir 'study.json'))){throw 'Complete stage 04 before building the comparison.'}
+        Invoke-LocalTool 'verify_lab.py' @()
+        $options=@()
+        if(Test-Path -LiteralPath (Join-Path $dir 'Transfer/study.json')){$options=@('--transfer')}
+        # publish checks the raw captures against the frozen study before writing views.
+        Invoke-LocalTool 'publish.py' $options
+        if(Test-Path -LiteralPath (Join-Path $dir 'Guidance/study.json')){
+            Invoke-LocalTool '..\Guidance\review.py' @('--build')
+        }
+        Invoke-LocalTool 'orbit.py' @()
+        $script:checked.Clear()
+    }
+    Test-Study
+    Write-Host $dir
 }
 function Invoke-Training {
     $dir=Get-StudyFolder
@@ -105,7 +145,7 @@ function Invoke-Training {
     $labpy=Get-FlightPython -Isaac
     & (Join-Path $base 'Train.ps1') -Study $script:run
     if(!(Test-Path -LiteralPath (Join-Path $dir 'winner.json'))){
-        & $labpy -B -u (Join-Path $base 'Policy\select_model.py') $dir 2>&1|Tee-Object (Join-Path $dir 'selection.log')
+        & $labpy -B -u (Join-Path $root 'isaac_lab\windows_process.py') (Join-Path $base 'Policy\select_model.py') $dir 2>&1|Tee-Object (Join-Path $dir 'selection.log')
         if($LASTEXITCODE){throw 'Training selection failed.'}
     }
 }
@@ -116,7 +156,7 @@ function Invoke-LabEvaluation {
     if(!(Test-Path -LiteralPath (Join-Path $dir 'winner.json'))){throw 'Train an actor first.'}
     if(!(Test-Path -LiteralPath (Join-Path $dir 'isaac\manifest.json'))){
         . (Join-Path $base '..\Final\Isaac\Runtime.ps1')
-        & $labpy -B -u (Join-Path $base 'Policy\evaluate.py') $dir 2>&1|Tee-Object (Join-Path $dir 'lab-test.log')
+        & $labpy -B -u (Join-Path $root 'isaac_lab\windows_process.py') (Join-Path $base 'Policy\evaluate.py') $dir 2>&1|Tee-Object (Join-Path $dir 'lab-test.log')
         if($LASTEXITCODE){throw "Isaac Lab stopped. Review $dir"}
     }
     & (Join-Path $base 'Sensitivity.ps1') -Study $script:run
@@ -298,18 +338,22 @@ function Invoke-FlightStage([string]$Id){
     switch($Id){
         '01' {Confirm-Study}
         '02' {if($UseExistingResults){Test-Study}else{New-Study; Invoke-Training}}
-        '03' {if(!$UseExistingResults){Resume-Study};Invoke-LabEvaluation}
+        '03' {if($UseExistingResults){Test-Study}else{Resume-Study;Invoke-LabEvaluation}}
         '04' {
             if(!$UseExistingResults){
                 Resume-Study
-                if($script:run -eq $published){New-Study -ReuseActor}
+                $target=Get-StudyFolder
+                if($script:run -eq $published -or !(Test-Path -LiteralPath $target) -or
+                    !(Get-ChildItem -LiteralPath $target -Force | Select-Object -First 1)){
+                    New-Study -ReuseActor
+                }
                 Invoke-GazeboTest
             }else{Test-Study}
         }
         '05' {if(!$UseExistingResults){Resume-Study};Open-LabViewer}
         '06' {if(!$UseExistingResults){Resume-Study};Open-GazeboViewer}
         '07' {if(!$UseExistingResults){Resume-Study};Open-Pairs}
-        '08' {Test-Study;Write-Host (Get-StudyFolder)}
+        '08' {Restore-StudyViews}
         '09' {if(!$UseExistingResults){Resume-Study};Open-GazeboViewer 'install'}
         '10' {& (Join-Path $root 'Run-Ubuntu-GUI.cmd') -NonInteractive;if($LASTEXITCODE){throw 'Guest unavailable.'}}
         '11' {Invoke-LiveFlight}
@@ -325,6 +369,9 @@ function Invoke-FlightStage([string]$Id){
 }
 Push-Location -LiteralPath $root
 try {
+    if($Resume -and ($Workflow -notin 'Full','Test' -or $UseExistingResults -or !$Study -or $Study -eq $published)){
+        throw 'Use -Resume with a named fresh study and the original test or complete launcher.'
+    }
     if($Offline -and $Workflow -notin 'Demo','WindowsDemo'){throw 'Use -Offline with a demonstration launcher only.'}
     switch($Workflow) {
         'Demo' {Open-FlightExhibition}
@@ -344,7 +391,17 @@ try {
         'Transfer' {Invoke-TransferTest;Open-StudyItem (Join-Path (Get-StudyFolder) 'Transfer/Compare.html')}
         {$_ -in 'Full','Test'} {
             if(!$UseExistingResults){
-                if($Train -or $Workflow -eq 'Full'){New-Study;Invoke-Training;Invoke-LabEvaluation;if(!$MainOnly){Invoke-TrainingStudy;Invoke-ReplicationStudy}}
+                if($Study){Assert-StudySource ($Train -or $Workflow -eq 'Full')}
+                if($Resume -and (Test-Path -LiteralPath (Join-Path (Get-StudyFolder) 'study.json'))){
+                    Set-ActiveStudy
+                    Restore-StudyViews
+                }
+                elseif($Train -or $Workflow -eq 'Full'){
+                    New-Study
+                    Invoke-Training
+                    Invoke-LabEvaluation
+                    if(!$MainOnly){Invoke-TrainingStudy;Invoke-ReplicationStudy}
+                }
                 else{New-Study -ReuseActor}
                 Invoke-GazeboTest
                 if(!$MainOnly){Invoke-TransferTest;Invoke-DetourTest}

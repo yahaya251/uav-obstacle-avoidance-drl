@@ -9,10 +9,6 @@ if [[ $# -eq 1 && "$1" == --workspace ]]; then
     exit 1
   }
   state="$repo/.ubuntu-runtime"
-  workspace="$(cd -- "$repo/../.." && pwd -P)"
-  if [[ "$repo" == "$workspace/github/uav-obstacle-avoidance-drl" && -f "$workspace/START_HERE.md" ]]; then
-    state="$workspace/.ubuntu-runtime"
-  fi
   runner="$script_dir/desktop-action.sh"
   entrypoint="$script_dir/start.sh"
 elif [[ $# -eq 0 ]]; then

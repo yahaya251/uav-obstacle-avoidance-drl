@@ -23,6 +23,7 @@ sp.run(["g++","-std=c++17","-shared","-fPIC","-O1","observe.cc","-o","observe.so
 results=D/"records"
 results.mkdir()
 issues=[]
+infrastructure=set()
 for i,name in enumerate(queue):
     case=results/name
     case.mkdir()
@@ -50,7 +51,14 @@ for i,name in enumerate(queue):
         print("Recorded",v,"ULog verified",p["passed"],flush=True)
         if v["violations"] or not p["passed"]:issues.append(name)
     (case/"status.json").write_text(json.dumps(dict(name=name,simulation=rc,power=ac,accepted=name not in issues)))
-    if len(issues)>=2 and all(k in issues for k in queue[i-1:i+1]):
+    if name in issues:
+        events=out/"events.jsonl"
+        last=json.loads(events.read_bytes().splitlines()[-1]) if events.is_file() and events.stat().st_size else {}
+        # Retain failed recoveries for host review. Two physical contacts do
+        # not mean the ROS bridge or simulator is broken.
+        if ac or last.get("event")!="recovery_stopped":
+            infrastructure.add(name)
+    if len(infrastructure)>=2 and all(k in infrastructure for k in queue[i-1:i+1]):
         print("Repeated infrastructure error. Remaining jobs deferred.",flush=True)
         break
 with tarfile.open("return.tar.gz","w:gz",compresslevel=3) as bundle:
