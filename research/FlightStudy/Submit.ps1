@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Study,
       [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Batch,
-      [Parameter(Mandatory)][string]$Cases,[switch]$Watch,[switch]$Approach,[switch]$VirtualGoal)
+      [Parameter(Mandatory)][string]$Cases,[switch]$Watch,[switch]$Approach,[switch]$VirtualGoal,
+      [switch]$StartupRetry)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=(Get-Item $PSScriptRoot).Parent.Parent.FullName
@@ -87,7 +88,21 @@ if ($LASTEXITCODE){throw "Inspect $dest for diagnostic information"}
 if ($LASTEXITCODE){throw "Unpacking failed. See $output"}
 if ($rc) {
     if($rc -ne 2){throw "Acquisition stopped. See $output"}
-    & $hostPython -B -I (Join-Path $PSScriptRoot 'Tools\review_batch.py') $studyDir $output
+    $argsReview=@($studyDir,$output)
+    if(!$StartupRetry -and $Batch -ne 'single'){$argsReview+='--allow-startup-retry'}
+    $review=@(& $hostPython -B -I (Join-Path $PSScriptRoot 'Tools\review_batch.py') @argsReview)
     if ($LASTEXITCODE){throw "Study needs review. See $output"}
+    $review | ForEach-Object { Write-Host $_ }
+    foreach($line in $review){
+        if($line.StartsWith('AbortedStart=')){
+            $job=$line.Substring('AbortedStart='.Length)
+            $retryList=@($job.Split(','))
+            if($StartupRetry -or $Batch -eq 'single' -or $retryList.Count -gt 2 -or
+               @($retryList | Where-Object {$_ -cnotin $casesList}).Count){throw 'Unexpected startup retry.'}
+            $retryName="startup-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid().ToString('N').Substring(0,5))"
+            Write-Host "Navigation did not start. Keeping $output and starting $job once in $retryName."
+            & $PSCommandPath -Study $Study -Batch $retryName -Cases $job -Watch:$Watch -Approach:$Approach -VirtualGoal:$VirtualGoal -StartupRetry
+        }
+    }
 }
 Write-Host "Collected $($casesList.Count) simulation cases at $output"

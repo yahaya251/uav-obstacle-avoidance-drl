@@ -16,9 +16,38 @@ import audit
 import prepare
 import replay
 import orbit
+from review_batch import aborted_start, failed_attach
 
 
 class NavigationTests(unittest.TestCase):
+    def test_attach_retry_requires_empty_flight_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            c = job / "capture"
+            c.mkdir()
+            (c / "px4.log").write_text("ERROR [init] gz_bridge failed to start and attach to existing model")
+            (c / "trace.csv").write_text("wall_s,sim_s,phase,px4_us\n")
+            (c / "session.json").write_text(json.dumps({"type":"simulation-only"}))
+            (c / "decisions.jsonl").touch()
+            self.assertTrue(failed_attach(job))
+            (c / "events.jsonl").write_text('{"event":"navigation"}\n')
+            self.assertFalse(failed_attach(job))
+
+    def test_retry_never_replaces_navigation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            c = job / "capture"
+            c.mkdir()
+            (c / "result.json").write_text(json.dumps(dict(outcome="invalid",
+                violations=["battery status"], landed=True, disarmed=True, decisions=0)))
+            (c / "decisions.jsonl").touch()
+            for extra in ([], ["navigation"], ["terminal"], ["navigation", "terminal"]):
+                events = ["ready", *extra, "invalid_power", "landed_disarmed"]
+                (c / "events.jsonl").write_text("\n".join(json.dumps(dict(event=e)) for e in events))
+                self.assertEqual(aborted_start(job), not extra)
+            (c / "decisions.jsonl").write_text('{"i":1}\n')
+            self.assertFalse(aborted_start(job))
+
     def test_six_arenas(self):
         # Use the real generator and sensor registration without the Gazebo transport.
         bindings = types.ModuleType("gz.msgs10.contacts_pb2")

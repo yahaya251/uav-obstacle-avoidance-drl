@@ -6,6 +6,8 @@ Use a fresh study name when the simulation harness changes. Keep prior captures 
 
 The Gazebo and browser comparisons start at navigation. Each vehicle stops at its measured endpoint while the other vehicle finishes. Compare arrivals, collisions, 24 s timeouts, navigation time, path length and U-trap exit time. Select **Full flight** in the 3D review to inspect the captured stages around the navigation segment. The live telemetry monitor remains untrimmed.
 
+Windows batch launchers can repeat an aborted start once in a separate directory. Eligible causes are failed Gazebo model attachment before arming or loss of simulated battery telemetry before navigation with confirmed disarm. Both require zero decisions and no navigation or terminal event. The launcher retains the failed capture and never retries a navigation outcome. Repeated startup errors stop the batch for review.
+
 Each Gazebo arena has a 12 m square interior. Four overlapping, 2 m thick collision walls rise to 9.5 m and extend into the floor. The scoring boundary stays at 5.8 m from the center on each axis. The replay shows lower rails for visibility. Replays never send commands.
 
 Navigation outcomes and flight integration are scored separately. A collision remains a failed navigation attempt regardless of subsequent recovery. If the simulator stops after a measured collision, the audit checks the original Gazebo poses and contacts, ROS 2 decisions, PX4 acknowledgements, ULog and stop reason. A verified collision with an incomplete recovery has `integration_pass=false` and an unconfirmed disarm has `disarm_s=null`. Neither counts as a complete flight. Stops without complete navigation evidence are rejected.
