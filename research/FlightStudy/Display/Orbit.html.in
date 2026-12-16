@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" translate="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gazebo 3D flight review · WIA3002</title><style>
+<html lang="en" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gazebo 3D flight review · WIA3002</title><style>
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#08131f;color:#ecf4fa;font:16px/1.4 'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums}
 :root{--line:#294458;--muted:#aac0d2;--a:#62e9d5;--panel:#102231}
 main{max-width:2250px;margin:auto;padding:2.4vh 3vw 1.2vh}h1,h2,p,figure{margin:0}h1{font-size:clamp(24px,2.2vw,42px);letter-spacing:-.04em;font-weight:600}h2{font-size:clamp(19px,1.42vw,30px);font-weight:550}
@@ -49,7 +49,7 @@ footer{margin:1.7vh 0 1.2vh;gap:12px}input{accent-color:var(--a);cursor:pointer}
 <select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="1.75" selected>1.75×</option><option value="3">3×</option><option value="5">5×</option></select>
 <label><input id="fullFlight" type="checkbox"> Full flight</label>
 <label><input id="cycle" type="checkbox" checked> Loop scenes</label><button id="next">Next →</button></footer>
-<div class="pair" id="caption"><span>Drag to rotate and scroll to zoom. The enlarged aircraft marker shows position only. Wall outlines show the 2.5 m limit of the collision geometry.</span><a id="source" href="Compare.html">Compare paths</a></div>
+<div class="pair" id="caption"><span>Drag to rotate and scroll to zoom. The aircraft marker shows position only. The outline marks the 12 m square arena at obstacle height.</span><a id="source" href="Compare.html">Compare paths</a></div>
 </main>
 <script>
 'use strict'
