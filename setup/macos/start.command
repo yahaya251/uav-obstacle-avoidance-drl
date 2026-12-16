@@ -17,7 +17,9 @@ usage() {
     '  prepare | status | shell | stop-vm | preflight' \
     '  live [--duration SECONDS] | capture | check [--record] | scan [--record]' \
     '  simulation-status | stop-sim | dashboard | qgc | data' \
-    '  runs [--completed] | export-live RUN_ID'
+    '  runs [--completed] | export-live RUN_ID' \
+    'The first prepare, live, capture or full run creates a dedicated Lima guest' \
+    'and installs Ubuntu dependencies inside it. Pre-existing VMs need manual setup.'
 }
 
 case "$action" in
@@ -33,7 +35,7 @@ case "$action" in
 esac
 [[ "$(uname -s)" == Darwin ]] || fail 'Run these launchers on macOS.'
 
-planar() { /bin/bash "$repo/setup/planar.sh" "$1"; }
+planar() { "$BASH" "$repo/setup/planar.sh" "$1"; }
 case "$action" in
   setup-benchmark) planar setup; exit ;;
   core) planar core; exit ;;
@@ -43,7 +45,7 @@ case "$action" in
   qgc) exec /usr/bin/open -a QGroundControl ;;
 esac
 
-command -v limactl >/dev/null || fail 'Install Lima on Apple Silicon for passive simulation.'
+command -v limactl >/dev/null || fail 'Install Lima on Apple Silicon with brew install lima for passive simulation.'
 guest() { limactl shell --workdir=/ -- "$vm" "$@"; }
 ubuntu() {
   guest bash -c 'exec bash "$HOME/uav-nav-runtime/current/ubuntu-start.sh" "$@"' ubuntu "$@"
@@ -65,7 +67,11 @@ prepare() {
   case "$state" in
     Running) ;;
     Stopped) limactl start --tty=false "$vm" ;;
-    '') limactl start --tty=false --name="$vm" "$repo/setup/lima.yaml" ;;
+    '')
+      printf '%s\n' 'Creating a dedicated Lima VM for the Ubuntu simulation and its dependencies.'
+      limactl start --tty=false --name="$vm" "$repo/setup/lima.yaml"
+      # Remember ownership before transfer so a failed upload also remains retryable.
+      guest bash -c 'mkdir -p "$HOME/uav-nav-runtime" && : > "$HOME/uav-nav-runtime/.lima-bootstrap-pending"' initialize ;;
     *) fail "Check the Lima instance before starting it. State: $state" ;;
   esac
   python_host "$here/bridge.py" pack | guest bash -c '
@@ -92,8 +98,23 @@ prepare() {
       echo "Ubuntu is running without desktop launchers."
     fi
     echo "Prepared the passive simulator in $state/current."
-    echo "For a fresh guest, run bash ~/uav-nav-runtime/current/project/setup/bootstrap-ubuntu.sh install inside Ubuntu."
-  '
+  ' deploy
+  # Only guests created by this launcher may install packages automatically.
+  # An interrupted installation leaves its marker in the guest for the next try.
+  guest bash -c '
+    set -euo pipefail
+    state="$HOME/uav-nav-runtime"
+    pending="$state/.lima-bootstrap-pending"
+    if [[ -f "$pending" ]]; then
+      echo "Installing Ubuntu simulator dependencies inside the Lima VM."
+      bash "$state/current/project/setup/bootstrap-ubuntu.sh" install
+      rm -f -- "$pending"
+    fi
+  ' bootstrap
+}
+
+preflight() {
+  ubuntu preflight || fail 'Check the Ubuntu guest. For an unprovisioned guest, open the Ubuntu shell and run bash ~/uav-nav-runtime/current/project/setup/bootstrap-ubuntu.sh install.'
 }
 
 export_live() {
@@ -112,11 +133,11 @@ export_live() {
 capture() (
   local log id target
   prepare
-  ubuntu preflight
+  preflight
   mkdir -p "$UAV_PLANAR_RUNS"
   log="$(mktemp "$UAV_PLANAR_RUNS/capture.XXXXXXXX")"
   ubuntu capture | tee "$log"
-  id="$(sed -n 's/^UAV_CAPTURE_RUN_ID=//p' "$log")"
+  id="$(tr -d '\r' < "$log" | sed -n 's/^UAV_CAPTURE_RUN_ID=//p')"
   export_live "$id"
   target="$UAV_PLANAR_RUNS/live_runs/$id"
   python_host "$repo/simulation/verify_capture.py" "$target" --output "$target/independent_verification.json"
@@ -125,14 +146,15 @@ capture() (
 case "$action" in
   full) planar full; capture ;;
   prepare) prepare ;;
-  live) prepare; ubuntu preflight; ubuntu start "$@" ;;
+  live) prepare; preflight; ubuntu start "$@" ;;
   capture) capture ;;
   simulation-status) ubuntu status ;;
   stop-sim) ubuntu stop ;;
   status) limactl list --tty=false "$vm" ;;
   shell) exec limactl shell --workdir=/ "$vm" ;;
   stop-vm) exec limactl stop --tty=false "$vm" ;;
-  check|scan|preflight) ubuntu "$action" "$@" ;;
+  preflight) preflight ;;
+  check|scan) ubuntu "$action" "$@" ;;
   export-live) export_live "$1" ;;
   runs)
     guest bash -c '

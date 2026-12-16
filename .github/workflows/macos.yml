@@ -1,0 +1,67 @@
+name: Mac launcher checks
+
+on:
+  push:
+    paths:
+      - '.github/workflows/macos.yml'
+      - 'setup/macos/**'
+      - 'setup/planar.sh'
+      - 'setup/lima.yaml'
+      - 'setup/ubuntu-desktop/**'
+      - 'setup/bootstrap-ubuntu.sh'
+      - 'setup/versions.env'
+      - 'pyproject.toml'
+      - 'simulation/**'
+      - 'src/uav_nav/**'
+      - 'tests/**'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      extended:
+        description: Include the exploratory and confirmation PPO profiles
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: ${{ inputs.extended && 180 || 25 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Check Finder scripts and the simulated Lima workflow
+        run: |
+          test "$(uname -m)" = arm64
+          for file in setup/macos/*.command setup/macos/Launchers/*.command setup/planar.sh; do
+            test -x "$file"
+            /bin/bash -n "$file"
+          done
+          python -B -I setup/macos/test_bridge.py
+          /bin/bash setup/macos/test_launcher.sh
+      - name: Run native Mac planar launchers
+        env:
+          MPLBACKEND: Agg
+          EXTENDED: ${{ inputs.extended }}
+        run: |
+          export UAV_PYTHON="$(command -v python)"
+          export UAV_PLANAR_VENV="$RUNNER_TEMP/mac venv"
+          export UAV_PLANAR_RUNS="$RUNNER_TEMP/mac results"
+          ./setup/macos/Launchers/21_Set_Up_Python.command
+          ./setup/macos/start.command core
+          ./setup/macos/Launchers/23_Run_PPO_Smoke.command
+          if [[ "$EXTENDED" == true ]]; then
+            ./setup/macos/Launchers/24_Run_PPO_Exploratory.command
+            ./setup/macos/Launchers/25_Run_PPO_Confirmation.command
+          fi
+      - name: Validate Lima configuration without starting a virtual machine
+        run: |
+          if ! command -v limactl >/dev/null; then brew install lima; fi
+          limactl validate setup/lima.yaml
