@@ -200,7 +200,11 @@ gazebo_window_visible() {
 ensure_gazebo_viewer() {
   load_desktop_session || return
   local unit=wia3002-gazebo-desktop.service
-  local run deadline=$((SECONDS + 240))
+  # Guest time can jump days when QEMU synchronizes during cold boot.
+  # Use elapsed boot time so that a wall-clock correction cannot expire this wait.
+  local run started now
+  read -r started _ < /proc/uptime || return 1
+  started=${started%%.*}
   if run="$(bash "$entrypoint" active-run)"; then
     if gazebo_window_visible; then
       printf 'Reusing the running simulator and Gazebo window: %s\n' "$run"
@@ -216,7 +220,7 @@ ensure_gazebo_viewer() {
     launch_in_desktop --unit="$unit" /bin/bash "$entrypoint" start-gui || return
   fi
 
-  while (( SECONDS < deadline )); do
+  while read -r now _ < /proc/uptime && (( ${now%%.*} - started < 240 )); do
     if run="$(bash "$entrypoint" active-run)" && gazebo_window_visible; then
       printf 'Gazebo is open. Active run: %s\n' "$run"
       return 0
@@ -226,6 +230,36 @@ ensure_gazebo_viewer() {
   done
   printf 'Gazebo is not ready yet. Inspect: journalctl --user -u %s -n 30\n' "$unit" >&2
   return 1
+}
+
+retryable_monitor_snapshot() {
+  # Wait only for known startup or freshness failures. Never relax check.py.
+  /usr/bin/python3 - "$1" <<'PY'
+import json
+import math
+import sys
+from pathlib import Path
+
+msg = Path(sys.argv[1]).read_text().strip()
+if msg.startswith("Monitor unavailable:"):
+    sys.exit(0)
+try:
+    status = json.loads(msg)
+    errors = status["errors"]
+    allowed = {"Observation is not ready.", "Monitor tick is missing or stale."}
+    state = status.get("vehicle") or {}
+    if state.get("armed") is True or state.get("failsafe") is True:
+        sys.exit(1)
+    age = state.get("received_age_s")
+    if (state.get("armed") is False and state.get("failsafe") is False
+            and isinstance(age, (int, float)) and math.isfinite(age) and age > 2):
+        allowed.add("A recent disarmed PX4 vehicle state is required.")
+    if status.get("passed") is False and isinstance(errors, list) and errors and set(errors) <= allowed:
+        sys.exit(0)
+except (KeyError, TypeError, ValueError, AttributeError):
+    pass
+sys.exit(1)
+PY
 }
 
 record_live_check() (
@@ -242,7 +276,7 @@ record_live_check() (
     # The QEMU viewer can briefly delay ROS callbacks while the first frame renders.
     # Retry only a cold or stale monitor and retain the usual validation thresholds.
     if [[ "$check_action" != check || "$attempt" -eq 8 ]] ||
-        ! grep -Eq 'Observation is not ready\.|Monitor tick is missing or stale\.|Monitor unavailable:' "$check_log"; then
+        ! retryable_monitor_snapshot "$check_log"; then
       cat "$check_log" >&2
       return "$status"
     fi

@@ -1,0 +1,43 @@
+{
+  "time_step_s": 0.1,
+  "horizon_steps": 240,
+  "goal_radius_m": 0.35,
+  "exit_offset_m": 0.5,
+  "training_seeds": [
+    7,
+    17,
+    27
+  ],
+  "ppo_transitions": 303104,
+  "selection": [
+    "-successes",
+    "-u_arrivals",
+    "steps",
+    "seed"
+  ],
+  "train": [
+    0,
+    199
+  ],
+  "augmented": [
+    20000,
+    20099
+  ],
+  "standard": [
+    90000,
+    90059
+  ],
+  "varied": [
+    91000,
+    91039
+  ],
+  "diagnostic": [
+    50000,
+    50001,
+    50003,
+    50012,
+    50004,
+    50009
+  ],
+  "use_diagnostic_for_selection": false
+}

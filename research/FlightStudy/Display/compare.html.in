@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" translate="no"><meta name="google" content="notranslate"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight comparison • Six scenes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI",Arial,sans-serif;color:#e2f2f7;background:#081422;
+--soft:#9db3c6;--line:#274057;--pp:#48e3e5;--ap:#fb89cb;--good:#74eaa6;--panel:#101f30}
+main{max-width:1480px;margin:0 auto;padding:clamp(13px,2vw,30px)}header,.row,nav,.tools,.legend,.line{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+header,.row,.line{justify-content:space-between}header{margin-bottom:18px}h1,h2,h3,p{margin:0}h1{font-weight:600;letter-spacing:-.025em;font-size:clamp(24px,2.2vw,40px)}h2{font-size:21px;font-weight:550}
+small,.k{font-size:12px;letter-spacing:1.2px;color:var(--soft);font-weight:600;text-transform:uppercase}.k{color:var(--pp)}
+#stamp{text-align:right}nav{gap:6px;margin-bottom:17px}nav button{flex-grow:1;padding:11px}button,select{cursor:pointer;font:inherit;background:var(--panel);color:#dbedf4;padding:8px 14px;border:1px solid #355570;border-radius:9px}button:hover,button.active,select:hover{background:#154453;border-color:var(--pp);color:#fff}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid white}
+#pause{min-width:94px;background:var(--pp);color:#072433;border-color:var(--pp);font-weight:650}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(285px,.83fr);gap:14px;align-items:stretch}
+.panel,.board,.strip{border:1px solid var(--line);border-radius:15px;background:var(--panel);overflow:hidden}
+.panel,.strip{padding:17px}.board{padding:13px 15px 10px;min-width:0}.board canvas{width:100%;display:block;aspect-ratio:1;max-height:54vh;object-fit:contain;margin:auto}
+.board p{font-size:14px;color:var(--soft)}.legend{font-size:14px;gap:19px;margin:10px 0 12px;color:#b4cbda}.legend b{display:inline-block;width:26px;border-top:3px solid #d2ecf2;vertical-align:middle;margin-right:5px}
+.legend .ghost{border-top-style:dashed}.legend .old{border-color:#ffe798}.legend .start{width:10px;height:10px;border:2px solid #9badc8;border-radius:50%}.legend .goal{width:10px;height:10px;background:var(--good);border:0;border-radius:50%}.apf{color:var(--ap)}.ppo{color:var(--pp)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px 2px;border-bottom:1px solid var(--line);white-space:nowrap}td:first-child,th:first-child{text-align:left}th{font-weight:550}td:first-child{color:#a8bfce}tr:last-child td{border:0}.panel h2{margin:3px 0 6px}
+.good{color:var(--good)}.miss{color:#ffba67}.muted{color:var(--soft)}.fine{font-size:13px;color:var(--soft);margin-top:8px}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}.line{font-variant-numeric:tabular-nums;font-size:14px}.line strong{font-weight:500}
+#power{width:100%;height:64px;display:block}.tools{border:1px solid var(--line);margin-top:14px;padding:11px;background:var(--panel);border-radius:14px}#clock{min-width:80px;font-variant-numeric:tabular-nums;font-size:17px;text-align:center}input[type=range]{flex:1 1 160px;min-width:100px}input{accent-color:#4edee3}label{cursor:pointer}summary{cursor:pointer}.strip{margin-top:14px}#fleet{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:12px 0 8px}#fleet button{background:#0a1a2a;min-width:0;width:100%;padding:8px;font-size:13px}#fleet canvas{display:block;width:100%;aspect-ratio:1}
+article{overflow:auto}.words{max-width:92ch;color:#b6cbd9}.words p{margin:8px 0}.words code,footer{overflow-wrap:anywhere}footer{padding:14px 0 25px;color:var(--soft);font-size:12px}
+@media(max-width:1040px){.grid{grid-template-columns:1fr 1fr}.panel{grid-column:1/-1}#fleet{grid-template-columns:repeat(3,1fr)}#stamp{text-align:left}}@media(max-width:630px){.grid{grid-template-columns:minmax(0,1fr)}#fleet{grid-template-columns:repeat(2,1fr)}}
+
+#wall{display:none}#toolsAll{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+#wallMode{font-weight:650;color:#75e0e1}body.all #wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+body.all main>.row,body.all main>.legend,body.all main>.grid,body.all main>.strip,body.all #next,body.all #pick,body.all #cycleLabel{display:none}
+body.all main{padding:14px 24px 20px;max-width:1540px}body.all header{margin-bottom:8px}body.all h1{font-size:27px}
+#wall>button{display:grid;grid-template-columns:minmax(165px,1fr) minmax(96px,124px);align-items:center;text-align:left;gap:5px;padding:8px}
+#wall canvas{width:min(100%,calc((100svh - 250px)/2));max-height:380px;min-width:160px;aspect-ratio:1;justify-self:center}
+#wall strong{font-size:18px;display:block;line-height:1.26}#wall span{display:block;font-size:14px;line-height:1.4}#wall .apf,#wall .ppo{font-weight:650;margin-top:16px;font-size:15px}#wall .state>span{display:inline}#wall .state{min-height:41px;font-variant-numeric:tabular-nums}
+#wall .id{font-size:12px;color:#a8c3d3;letter-spacing:1px;margin:5px 0}#wallSource{margin-left:auto}
+#toolsAll .muted,#wallSource{display:none}body.all #toolsAll .muted,body.all #wallSource{display:block}
+body.all .tools{margin-top:9px;padding:7px}
+@media(max-width:1150px){body.all #wall{grid-template-columns:repeat(2,minmax(0,1fr))}#wall canvas{width:100%}}
+@media(max-width:730px){body.all #wall{grid-template-columns:1fr}#toolsAll{flex-wrap:wrap}#wallSource{margin:0}body.all main{padding:14px}#wall>button{grid-template-columns:minmax(136px,1fr) 106px}}
+</style>
+<main>
+<header><div><div class=k>WIA3002 &nbsp; / &nbsp; Measured flight replay &nbsp; / &nbsp; <span id=profile></span> &nbsp; <a style="color:#8be9ef" id=toggle hidden></a> &nbsp; <a style="color:#8be9ef" id=allEpisodes target="_blank">Isaac Lab · 106 layouts</a></div><h1>Obstacle avoidance in six scenes</h1></div>
+<div id=stamp><div>Gazebo · PX4 SITL · ROS 2 <span style="color:#68889e"> / </span> Isaac Lab</div><div class=muted>Independent flights · aligned at navigation start</div></div></header>
+<div id=toolsAll><button id=wallMode>All six scenes</button><span class=muted>Navigation only · select a scene for takeoff, landing and PX4 data</span>
+<select id=wallSource aria-label="Motion source"><option value=gz>Gazebo · PX4 recordings</option><option value=il>Isaac Lab · fixed-height reference</option></select></div>
+<div id=wall></div><nav id=pick aria-label="Select a layout"></nav>
+<div class=row><h2 id=title></h2><div><label><input id=isaac type=checkbox checked> Isaac Lab</label> &nbsp; <label><input id=ekf type=checkbox> PX4 estimate</label> &nbsp; <label id=oldlabel><input id=v1 type=checkbox checked> Prior PPO</label></div></div>
+<div class=legend><span><b></b>Gazebo flight</span><span><b class=ghost></b>Isaac Lab</span><span><b class=start></b>Start</span><span><b class=goal></b>Goal radius 0.35 m</span><span id=more></span></div>
+<div class=grid>
+<div class=board><div class=row><h2 class=apf>APF</h2><span id=sa></span></div><canvas id=left width=810 height=810 aria-label="APF paths"></canvas><p id=la></p></div>
+<div class=board><div class=row><h2 class=ppo>PPO</h2><span id=sb></span></div><canvas id=right width=810 height=810 aria-label="PPO paths"></canvas><p id=lb></p></div>
+<section class=panel><small>Full navigation interval · Gazebo</small><table id=scores></table><hr>
+<div class=line><small>PX4 battery</small><strong id=voltage></strong></div><canvas id=power width=620 height=130></canvas><div class=fine id=gap></div><hr><div id=caption></div>
+</section></div>
+<div class=tools><button id=pause>Pause</button><button id=again>Restart</button>
+<span id=clock></span><input id=seek type=range min=-6 max=32 step=.01 value=0 aria-label="Navigation time">
+<select id=speed aria-label="Playback speed"><option value=.5>0.5×</option><option value=1>1×</option><option value=1.5 selected>1.5×</option><option value=3>3×</option></select>
+<label id=cycleLabel><input type=checkbox id=cycle checked> Cycle scenes</label><button id=next>Next →</button></div>
+<section class=strip><div class=row><h2>All flights at the same navigation time</h2><div class=muted>Gazebo only &nbsp; <span class=apf>● APF</span> &nbsp; <span class=ppo>● PPO</span></div></div>
+<div id=fleet></div><p class=fine>Each preview freezes at its final frame. Select a preview to start that scene from takeoff. Use Space to pause and the arrow keys to change scene.</p></section>
+<details class=strip><summary>Outcomes, observation model and audit trail</summary>
+<article><table id=records></table></article><div class=words>
+<p id=filterNote hidden>The supplementary speed filter applies to the Gazebo commands only. Isaac Lab curves are unchanged reference paths from the main study. These tests followed the first rotor collision and do not replace it.</p>
+<p>Each Gazebo trajectory comes from one isolated X500 flight. ROS 2 sent commands to PX4 SITL and recorded feedback, acknowledgements, landing and disarm. The overlays are separate recordings. This page has no control channel.</p>
+<p>Isaac Lab evaluates horizontal kinematics at a fixed height. Its dashed trajectory stops at the navigation terminal state. In both environments analytic rays approximate range sensing. The policy does not see the map or scene ID. Goal and velocity in the Gazebo loop use the PX4 estimate. Trajectory metrics use the physics position.</p>
+<p>For the U layouts the exit line lies 0.50 m beyond the two tips. Arrival requires the goal disk. Navigation stops at the first terminal sample or the time budget of 24 s. The clearance proxy subtracts a 0.20 m radius and uses wall and cylinder distances. Physical obstacle contacts are recorded separately. The drone symbol is enlarged. Red crosses mark collision outcomes. Faint dotted segments show subsequent recovery, outside the navigation score.</p>
+<p id=source></p></div></details><footer id=foot></footer>
+</main>
+<script>
+"use strict";
+const data=@STUDY@;
+const $=s=>document.getElementById(s), maps=data.layouts, colors=["#fb89cb","#48e3e5"], names=["Open","Single obstacle","Corridor","Staggered","U trap A","U trap B"];
+const idx=(r,t)=>{let a=0,b=r.length;while(a+1<b){let m=(a+b)>>1;if(r[m][0]<=t)a=m;else b=m}return a};
+const transfer=data.profile==="transfer";
+$("filterNote").hidden=!transfer;
+$("allEpisodes").href=(transfer&&data.linked?"../":"")+"Isaac-All.html";
+$("profile").textContent=transfer?"Approach filter · Gazebo only":"Main experiment";
+if(data.linked){
+ $("toggle").hidden=false;
+ $("toggle").textContent=transfer?"See main flights":"See approach filter";
+}
+const fs=maps.map(l=>["APF","PPO","PPO-v1"].map(m=>data.flights.find(f=>f.layout===l.id&&f.method===m)));
+const is=maps.map(l=>["APF","PPO","PPO-v1"].map(m=>data.isaac.find(e=>e.layout_id===l.id&&e.controller===m)));
+let overview=false;
+let id=0,t=-5,playing=true,start,end,then=0,lastPreview=-90;
+const fmt=(n,p=2)=>n==null?"—":n.toFixed(p);
+const badge=r=>'<span class="'+(r==='success'?'good':'miss')+'">'+r+'</span>';
+function draw(c,n,j,mini=false,overviewTile=false){
+ const g=c.getContext("2d"),s=c.width/12.6,h=c.width/2,l=maps[n],X=x=>h+x*s,Y=y=>h-y*s;
+ function line(a,b,color,w,dash=[]){g.strokeStyle=color;g.lineWidth=w;g.setLineDash(dash);g.beginPath();g.moveTo(X(a[0]),Y(a[1]));g.lineTo(X(b[0]),Y(b[1]));g.stroke();g.setLineDash([])}
+ function dot(x,y,r,col,stroke=null){g.beginPath();g.arc(X(x),Y(y),s*r,0,2*Math.PI);g.fillStyle=col;g.fill();if(stroke){g.lineWidth=mini?1.8:3;g.strokeStyle=stroke;g.stroke()}}
+ function trace(path,n,i,color,w,dash){g.beginPath();for(let m=0;m<=n;m++)g.lineTo(X(path[m][i]),Y(path[m][i+1]));g.setLineDash(dash);g.lineWidth=w;g.lineJoin="round";g.strokeStyle=color;g.stroke();g.setLineDash([])}
+ g.clearRect(0,0,c.width,c.height);g.fillStyle="#0b1929";g.fillRect(X(-6),Y(6),12*s,12*s);
+ for(let k=-6;k<=6;k++){let col=Math.abs(k)==6?"#566f86":"#1c3549";line([-6,k],[6,k],col,mini?1:2);line([k,-6],[k,6],col,mini?1:2)}
+ for(let [x,y,r] of l.obstacles)dot(x,y,r,"#ce8441","#ffc57e");
+ dot(...l.start,.17,"#101f30","#9badc8");dot(...l.goal,.35,"#195841","#74eaa6");dot(...l.goal,.08,"#96ffc5");
+ if(!mini){
+ const plane=data.planes[l.id];
+ if(plane){let [[x,y],[u,v],d]=plane;x+=u*d;y+=v*d;line([x-v*2.8,y+u*2.8],[x+v*2.8,y-u*2.8],"#a3b9c8",2.6,[7,7]);g.fillStyle="#b5cbd8";g.font="22px Segoe UI";g.fillText("Exit",X(x)-16,Y(3.03))}
+ g.fillStyle="#8eb0c3";g.font="23px Segoe UI";g.fillText("N ↑",X(-5.6),Y(5.35));g.fillText("1 m",X(4.45),Y(-5.15));line([4.4,-5.35],[5.4,-5.35],"#b0c9db",3)
+ if(j==1&&fs[n][2]&&$("v1").checked){let old=fs[n][2].trace;trace(old,idx(old,Math.min(t,fs[n][2].nav_s)),1,"#ffe798",4,[4,7]);}
+ }
+ for(let a of (mini?[0,1]:[j])){
+ const f=fs[n][a],r=f.trace,k=idx(r,t),p=r[k],col=colors[a];
+ if(overviewTile){
+  const lab=$("wallSource").value==="il",q=is[n][a],v=lab?q.path:r,off=lab?0:1;
+  const finish=lab?q.steps/10:f.nav_s,at=lab?Math.min(q.steps,Math.floor(t*10)):idx(v,Math.min(finish,t));
+  const terminal=lab?(q.success?"success":q.collision?"collision":"timeout"):f.outcome;
+  const x=v[at][off],y=v[at][off+1],done=t>=finish;
+  trace(v,at,off,col,a===0?7:4.5,a===0?[14,7]:[]);
+  if(done&&terminal==="collision"){
+    line([x-.23,y-.23],[x+.23,y+.23],"#ff7551",6);line([x-.23,y+.23],[x+.23,y-.23],"#ff7551",6)
+  }else{
+    for(const u of [-1,1])for(const z of [-1,1]){
+      line([x,y],[x+.21*u,y+.21*z],col,4);dot(x+.21*u,y+.21*z,.112,"#102334",col)
+    }
+    dot(x,y,.12,col,"#e5f9ff")
+  }
+  $("wall"+n+a).innerHTML=done?badge(terminal)+"<br>"+fmt(finish,lab?1:3)+" s":fmt(Math.hypot(l.goal[0]-x,l.goal[1]-y))+" m<br>to goal";
+  continue;
+ }
+ if(!mini&&$("isaac").checked&&t>=0){const q=is[n][a].path,m=Math.min(q.length-1,Math.floor(t*10));trace(q,m,0,"#d7e5fa",3.7,[12,9]);dot(...q[m],.092,"#daeaff")}
+ if(!mini&&$("ekf").checked)trace(r,k,4,"#91edab",3,[2,6]);
+ if(t>f.nav_s)trace(r,k,1,col+"88",mini?1.2:2.8,[5,6]);
+ const stop=idx(r,Math.min(t,f.nav_s));trace(r,stop,1,col,mini?3.8:5.6,[]);
+ if(t>=f.nav_s&&f.outcome==="collision"){const [,x,y]=r[stop];line([x-.21,y-.21],[x+.21,y+.21],"#ff7551",mini?3:6);line([x-.21,y+.21],[x+.21,y-.21],"#ff7551",mini?3:6)}
+ let [_,x,y,z]=p;
+ if(mini){dot(x,y,.24,col,"#0a1222");continue}
+ for(let b of [-1,1])for(let d of [-1,1]){
+  line([x,y],[x+.2*b,y+.2*d],col,5);dot(x+.2*b,y+.2*d,.112,"#102030",col)
+ }dot(x,y,.13,col,"#f0f8ff");
+ $("s"+(a?"b":"a")).innerHTML=(t>=f.nav_s?badge(f.outcome)+" · ":"")+({stream:"Starting",climb:"Climbing",nav:"Navigating",brake:"Braking",land:"Landing"}[p[8]]||p[8]);
+ if(t>=f.disarm_s)$("s"+(a?"b":"a")).innerHTML=badge(f.outcome)+(f.integration_pass?" · Disarmed":" · Tipped, disarmed");
+ $("l"+(a?"b":"a")).textContent="Height "+fmt(z)+" m    /    To goal "+fmt(Math.hypot(l.goal[0]-x,l.goal[1]-y))+" m";
+ }
+}
+function showOverview(){
+ overview=true;document.body.classList.add("all");$("wallMode").textContent="Detailed view";
+ $("toggle").href=(transfer?"../Compare.html":"Transfer/Compare.html")+"#all";
+ start=0;end=24;t=0;$("seek").min=0;$("seek").max=end;
+ drawAll();window.scrollTo(0,0)
+}
+function updateScene(n){
+ overview=false;document.body.classList.remove("all");$("wallMode").textContent="All six scenes";
+ id=(n+maps.length)%maps.length;
+ $("toggle").href=(transfer?"../Compare.html":"Transfer/Compare.html")+"#scene-"+(id+1);
+ const flights=fs[id],sim=is[id],pair=flights.slice(0,2),old=flights[2];
+ start=Math.floor(Math.min(...pair.map(r=>r.trace.find(p=>p[3]>.08)?.[0]??0)))-.7;
+ end=Math.max(...pair.map(f=>Math.min(f.end_s,f.disarm_s+1.5)),...sim.slice(0,2).map(e=>e.steps/10))+1.7;
+ $("seek").min=start;$("seek").max=end;t=start;lastPreview=-100;
+ $("title").textContent=names[id]+"   /   "+maps[id].layout_seed;
+ $("oldlabel").hidden=!old;$("more").innerHTML=old?'<b class=old></b>Prior PPO · Gazebo':'';
+ [...$("pick").children].forEach((b,k)=>b.classList.toggle("active",id===k));
+ const lines=[["Outcome",...pair.map(f=>badge(f.outcome))],["Nav time (s)",...pair.map(f=>fmt(f.nav_s))],
+ ["Path (m)",...pair.map(f=>fmt(f.path_m))],["Closest margin (m)",...pair.map(f=>fmt(f.min_clearance_m))],
+ ["Contact rows",...pair.map(f=>f.contacts)],["Recovery",...pair.map(f=>f.integration_pass?"Pass":"Tipped")],["Decisions",...pair.map(f=>f.decision_count)]];
+ if(transfer)lines.push(["Filter active",...pair.map(f=>f.projected+" ticks")]);
+ if(old)lines.push(["Exit (s)",...pair.map(f=>fmt(f.exit_s))],["After exit (s)",...pair.map(f=>fmt(f.post_exit_s))]);
+ lines.push(["Isaac outcome",...sim.slice(0,2).map(f=>badge(f.success?"success":f.timeout?"timeout":"collision"))]);
+ $("scores").innerHTML='<tr><th></th><th class=apf>APF</th><th class=ppo>PPO</th></tr>'+lines.map(x=>'<tr>'+x.map(y=>'<td>'+y+'</td>').join("")+'</tr>').join("");
+ $("caption").innerHTML=pair.some(f=>!f.integration_pass)?'<small>Abnormal landing</small><p>Rotor contact. PX4 disarmed after a roll warning. The landing height check failed.</p><p class=fine>The position symbol does not show attitude.</p>':old?'<small>Matched controller · Gazebo</small><p>Prior PPO '+fmt(old.nav_s)+' s &nbsp; → &nbsp; PPO '+fmt(pair[1].nav_s)+' s</p><p class=fine>After exit &nbsp; '+fmt(old.post_exit_s)+' s &nbsp; → &nbsp; '+fmt(pair[1].post_exit_s)+' s</p>':'<small>Flight status</small><p>Two landings confirmed</p><p class=fine>Mode, arm and land acknowledged in both logs.</p>';
+ $("gap").textContent="Longest ULog interval "+fmt(Math.max(...pair.map(f=>f.max_gap_s)),3)+" s · no battery warnings";
+ drawAll()
+}
+function drawAll(){
+ $("clock").textContent=fmt(Math.min(t,end),1)+" s";$("seek").value=t;
+ if(overview){for(let i=0;i<6;i++)draw($("scene"+i),i,0,true,true);return}
+ draw($("left"),id,0);draw($("right"),id,1);
+ if(Math.abs(lastPreview-t)>.13){
+  for(let n=0;n<6;n++)draw($("mini"+n),n,0,true);
+  lastPreview=t
+ }
+ const g=$("power").getContext("2d");g.clearRect(0,0,620,130);
+ const f=fs[id].slice(0,2);
+ $("voltage").innerHTML=f.map((a,j)=>'<span style="color:'+colors[j]+'">'+fmt(a.trace[idx(a.trace,t)][7])+" V</span>").join(" &nbsp; ");
+ const vs=f.map(a=>a.voltage).flat(),lo=Math.min(...vs)-.03,hi=Math.max(...vs)+.03;
+ let x=a=>6+608*(a-start)/(end-start),y=v=>123-116*(v-lo)/(hi-lo);
+ g.save();g.beginPath();g.rect(3,0,614,130);g.clip();
+ f.forEach((a,j)=>{g.beginPath();g.lineWidth=4;g.strokeStyle=colors[j];for(const p of a.trace)g.lineTo(x(p[0]),y(p[7]));g.stroke()});
+ g.beginPath();g.strokeStyle="#d6e3eb";g.lineWidth=2;g.moveTo(x(t),0);g.lineTo(x(t),130);g.stroke();g.restore();
+}
+function pause(){playing=!playing;$("pause").textContent=playing?"Pause":"Play"}
+function run(tm){if(playing&&tm-then>32){
+ t+=Math.min(100,tm-then)/1000*Number($("speed").value);
+ if(t>end){if(overview){if(t>end+1.8)t=0}else if($("cycle").checked)updateScene(id+1);else{t=end;pause()}}
+ drawAll();then=tm
+}if(!playing)then=tm;requestAnimationFrame(run)}
+maps.forEach((l,k)=>{
+ const tile=document.createElement("button");
+ tile.innerHTML='<canvas id="scene'+k+'" width="480" height="480"></canvas><div><strong>'+names[k]+'</strong><span class=id>'+l.layout_seed+'</span><span class=apf>APF</span><span class=state id="wall'+k+'0"></span><span class=ppo>PPO</span><span class=state id="wall'+k+'1"></span></div>';
+ tile.onclick=()=>{updateScene(k);if(!playing)pause()};$("wall").appendChild(tile);
+ const b=document.createElement("button");b.textContent=(k+1)+"   "+names[k];b.onclick=()=>updateScene(k);$("pick").appendChild(b);
+ const c=document.createElement("button");c.innerHTML='<canvas id=mini'+k+' width=320 height=320></canvas>'+names[k]+" · "+l.layout_seed;c.onclick=()=>updateScene(k);$("fleet").appendChild(c)
+});
+$("pause").onclick=pause;$("next").onclick=()=>updateScene(id+1);$("again").onclick=()=>{if(overview)showOverview();else updateScene(id);if(!playing)pause()};
+$("seek").oninput=e=>{if(playing)pause();t=Number(e.target.value);drawAll()};
+for(let k of ["isaac","v1","ekf"])$(k).onchange=drawAll;
+document.addEventListener("keydown",e=>{if(["INPUT","BUTTON","SELECT","SUMMARY"].includes(e.target.tagName))return;
+ if(e.key===" "){e.preventDefault();pause()}if(e.key==="ArrowRight")updateScene(id+1);if(e.key==="ArrowLeft")updateScene(id-1)});
+$("records").innerHTML='<tr><th>Scene</th><th>Method</th><th>Terminal</th><th>Exit (s)</th><th>Navigation (s)</th><th>To goal (m)</th><th>Path (m)</th><th>Controls</th><th>ULog samples</th></tr>'+
+ data.flights.map(f=>'<tr>'+[f.layout,f.method,badge(f.outcome),fmt(f.exit_s),fmt(f.nav_s,3),fmt(f.goal_m,3),fmt(f.path_m),f.decision_count,f.power_count].map(v=>'<td>'+v+'</td>').join("")+'</tr>').join("");
+$("source").textContent="Study "+data.name+" · PPO seed "+data.winner.seed+" · 12 APF and PPO flights and 2 prior-actor checks. "+data.integration_pass+"/14 complete integration checks. "+data.incidents.length+" abnormal recoveries retained as failures. "+(data.rejected.length-data.incidents.length)+" other rejected attempts. "+data.probes.length+" separate engineering probes archived. Lab evaluation covers 318 episodes across 106 layouts.";
+if(data.replay)$("source").textContent="Recorded simulation replay. PPO seed "+data.winner.seed+" · 12 APF and PPO flights and two prior-policy flights. "+data.integration_pass+"/14 passed integration. Open a fresh capture to audit original logs.";
+$("foot").textContent="Study SHA-256   "+data.digest;
+$("wallSource").onchange=()=>{showOverview();if(!playing)pause()};
+$("wallMode").onclick=()=>{if(overview)updateScene(id);else showOverview();if(!playing)pause()};
+document.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="w"&&!e.ctrlKey&&!e.altKey&&!e.metaKey)$("wallMode").click()});
+const initial=location.hash.match(/^#scene-([1-6])$/);
+if(initial)updateScene(Number(initial[1])-1);else showOverview();requestAnimationFrame(run);
+</script></html>

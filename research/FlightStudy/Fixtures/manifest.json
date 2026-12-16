@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": "study01",
+  "replay_only": true,
+  "files": {
+    "actor_v2.json": "76f97c2594bd4e7758d56797a3c0a81a811691ec955d55c07c5c4ff6350ffdc4",
+    "factorial.json.gz": "39c55754995679991ea9759912a11fe6314db390b96b42d966e40220cf549043",
+    "flights.json.gz": "8e87a3e1bb6c76e7c27c22ab34ea1a6d970669f15022834805777d6cc7a83d08",
+    "holdout-layouts.json.gz": "ec7c3956dff4f909c0fe5bc9694b6f81ff98fb1f452c53a8ab99e3b0be3639f7",
+    "holdout.json.gz": "9c4f6fe99c3d3c5e070b0987c913bf4986de25b80c4bb215a45d7f43e261595e",
+    "scene-layouts.json.gz": "6ef7062e318153c478f2862e8dd1c3b958b886464b58c632c597f37ed31456e5",
+    "scene.json.gz": "af9565545e1e106ab9883d41f9757f4b904869b3bd4ff7ba3d467a77f557e380",
+    "sensitivity.json.gz": "e745ee261f067cf30404f67201521ac8e46d537884c74b0e27be681f9463eeed",
+    "winner.json": "2be89738021d4f950409b781a3d5df2d8a3236688a8fde1071322c9b09a936b7"
+  }
+}

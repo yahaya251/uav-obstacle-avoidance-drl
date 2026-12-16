@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" translate="no"><meta name="google" content="notranslate"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WIA3002 • PX4 flight monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f4f7fa;background:#081722;font:16px/1.4 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1290px;margin:0 auto;padding:20px 36px}header,.between,section{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{border-bottom:1px solid #39515e;padding:9px 0 19px}small{color:#91b8ca;letter-spacing:.14em;font-size:13px;font-weight:600}
+h1{font-size:clamp(24px,3vw,38px);margin:0;letter-spacing:-.025em}h2{font-weight:600;font-size:24px;margin:0 0 6px}#state{color:#69f0cb;font-weight:600}
+section{align-items:flex-start;margin-top:23px;gap:35px}figure{flex:1.1;min-width:0;margin:0}aside{flex:1;min-width:0}canvas{width:100%;display:block}
+#map{background:#0f2535;border-radius:10px}#info{margin:8px 0 13px;color:#b4d0df}b{color:#71e4d3}em{font-style:normal;color:#ffd28f}
+figcaption,footer{color:#acbecb;font-size:14px;margin-top:12px}dl{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+dt{color:#a6c4d7;font-size:14px}dd{margin:1px 0;font-weight:550;font-size:27px}article{border-top:1px solid #354f5d;padding-top:10px;margin-top:12px}
+output{color:#beebda;font-size:19px}footer{border-top:1px solid #365462;padding-top:11px}
+@media(max-width:845px){section{display:block}figure{margin-bottom:25px}main{padding:14px}header{flex-wrap:wrap}}
+</style>
+<main><header><div><small>WIA3002 &nbsp; / &nbsp; ROS 2 JAZZY &nbsp; / &nbsp; PX4 SITL &nbsp; / &nbsp; GAZEBO</small>
+<h1 id="name">X500 flight monitor</h1></div><div id="state">Waiting for simulator</div></header>
+<section><figure><canvas id="map" width="960" height="910"></canvas>
+<figcaption><a style="color:#92f3ee" href="Live-3D.html" target="_blank" rel="noopener">Open 3D</a> &nbsp; <b>Solid</b> Gazebo model &nbsp; <em>Dashed</em> PX4 estimate &nbsp; Green ring marks the goal. Grid interval 1 m.</figcaption></figure>
+<aside><div class="between"><h2 id="stage">Initializing</h2><output id="count"></output></div>
+<div id="info">Waiting for the first position.</div>
+<dl><div><dt>Goal distance</dt><dd id="gap">—</dd></div><div><dt>Navigation time</dt><dd id="clock">—</dd></div>
+<div><dt>Policy decisions</dt><dd id="num">—</dd></div><div><dt>Horizontal speed</dt><dd id="speed">—</dd></div></dl>
+<article><div class="between">Height above start<output id="h">—</output></div><canvas id="hplot" width="880" height="178"></canvas></article>
+<article><div class="between">Simulated battery<output id="bat">—</output></div><canvas id="vplot" width="880" height="178"></canvas></article>
+<div id="stats"></div></aside></section>
+<footer>Read-only display of the guest's current run. Samples use simulation time. A pause between cases is normal. Contact, arrival and battery checks are finalized after landing.</footer></main>
+<script>
+const bank=@BANK@,$=id=>document.getElementById(id),font='Segoe UI, sans-serif';
+const txt=(id,v)=>$(id).textContent=v;let data=null;
+function line(c,pts,col,size,dash=[]){if(!pts.length)return;c.beginPath();c.setLineDash(dash);c.strokeStyle=col;c.lineWidth=size;
+for(let i=0;i<pts.length;i++)c[i?'lineTo':'moveTo'](...pts[i]);c.stroke();c.setLineDash([])}
+function dot(c,x,y,r,color,stroke=false){c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(stroke){c.lineWidth=5;c.strokeStyle=color;c.stroke()}else{c.fillStyle=color;c.fill()}}
+function graph(id,k,min,max,col){
+ let p=$(id),c=p.getContext('2d');c.clearRect(0,0,880,178);
+ let t0=data.samples[0][0],span=Math.max(10,data.samples.at(-1)[0]-t0);
+ for(let i=0;i<3;i++){let y=22+i*60;line(c,[[66,y],[868,y]],'#315063',1);c.fillStyle='#91acbc';c.font='22px '+font;c.fillText((max-i*(max-min)/2).toFixed(1),3,y+6)}
+ line(c,data.samples.map(r=>[66+800*(r[0]-t0)/span,142-120*(r[k]-min)/(max-min)]),col,4)
+}
+function render(){
+ let d=data,s=d.samples;if(!d.case)return;
+ let [id,m]=d.case.split('+'),layout=bank[id];
+ txt('name',m+'    /    '+id.replaceAll('_',' ').toUpperCase());txt('count','Run '+d.index+' of '+d.n);
+ let c=$('map').getContext('2d'),x=v=>480+68*v,y=v=>455-68*v;
+ c.clearRect(0,0,960,910);for(let i=-6;i<=6;i++){
+ let col=i?'#244155':'#456476';line(c,[[x(i),47],[x(i),863]],col,1.4);line(c,[[72,y(i)],[888,y(i)]],col,1.4)}
+ c.strokeStyle='#537587';c.lineWidth=3;c.strokeRect(72,47,816,816);
+ for(let [u,v,r] of layout.obstacles){dot(c,x(u),y(v),r*68,'#b8773e');dot(c,x(u),y(v),r*68,'#ffca83',true)}
+ let [a,b]=layout.start,[g,h]=layout.goal;dot(c,x(g),y(h),.35*68,'#68e697',true);dot(c,x(a),y(b),14,'#acbbca',true);
+ c.fillStyle='#cadfe8';c.font='23px '+font;c.fillText('N ↑',824,90);c.fillText('E →',818,841);c.fillText('Start',x(a)-25,y(b)+61);c.fillText('Goal',x(g)-25,y(h)+61);
+ if(!s.length){txt('stage','Connecting');txt('info','Waiting for initial pose and battery readings.');
+ for(let k of ['gap','clock','num','speed','h','bat','stats'])txt(k,'—');
+ for(let k of ['hplot','vplot'])$(k).getContext('2d').clearRect(0,0,880,178);return}
+ let r=s.at(-1);
+ line(c,s.map(p=>[x(p[2]),y(p[3])]),'#53eadc',6);
+ line(c,s.map(p=>[x(a+p[11]),y(b+p[12])]),'#ffd089',3.5,[12,10]);
+ let cx=x(r[2]),cy=y(r[3]);dot(c,cx,cy,26,'#081722');dot(c,cx,cy,23,'#56e1cb',true);
+ for(let i of [-1,1])for(let j of [-1,1])dot(c,cx+9*i,cy+9*j,6,'#fff');
+ txt('stage',({stream:'Offboard check',climb:'Takeoff',nav:'Obstacle avoidance',brake:'Hold',land:r[9]?'Landing':'Landed'})[r[1]]);
+ txt('info',(r[9]?'Armed':'Disarmed')+'   /   '+(r[10]===14?'Offboard':'Mode '+r[10])+'   /   '+s.length+' trace records');
+ txt('gap',Math.hypot(g-r[2],h-r[3]).toFixed(2)+' m');txt('speed',r[14].toFixed(2)+' m/s');
+ let t=s.findLast(a=>a[1]==='nav');txt('clock',t?t[8].toFixed(2)+' s':'—');txt('num',r[7]);
+ txt('h',r[4].toFixed(2)+' m');txt('bat',r[5].toFixed(2)+' V  /  '+Math.round(r[6]*100)+'%');
+ txt('stats','Battery report age '+r[13].toFixed(2)+' simulation s');
+ graph('hplot',4,0,2,'#65e5d4');graph('vplot',5,15,16.4,'#ffcd83')
+}
+window.receive=d=>{data=d;render()};
+function read(){let s=document.createElement('script');s.onload=s.onerror=()=>{s.remove();if(!data?.finished)setTimeout(read,730)};s.src='feed.js?'+Date.now();document.head.appendChild(s)}
+setInterval(()=>{if(data){let a=(Date.now()-data.stamp)/1000;txt('state',data.finished?'Recording complete':a>5?'Last sample '+Math.round(a)+' s ago':'●   LIVE FEEDBACK')}},470);read()
+</script></html>

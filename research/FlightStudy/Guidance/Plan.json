@@ -1,0 +1,13 @@
+{
+  "algorithm": "APF-VG",
+  "filter": "transfer",
+  "repulsion_sectors": 36,
+  "virtual_goal_m": 1.0,
+  "max_range_m": 3.0,
+  "margin_m": 0.72,
+  "relative_margin": 0.73,
+  "linked_controls": [
+    "APF",
+    "PPO"
+  ]
+}

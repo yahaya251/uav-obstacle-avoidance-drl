@@ -1,0 +1,11 @@
+{
+  "simulator": "Gazebo",
+  "model": "x500",
+  "target_rtf": 0.4,
+  "physics_step_s": 0.004,
+  "battery_gate_s": 2.5,
+  "ulog": true,
+  "raw_pose_checks": true,
+  "preserve_incomplete": true,
+  "isolated_local_simulation": true
+}

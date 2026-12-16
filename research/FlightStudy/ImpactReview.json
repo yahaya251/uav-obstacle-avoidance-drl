@@ -1,0 +1,6 @@
+{
+  "landing_offset_limit_m": 0.12,
+  "require_disarm": true,
+  "report_contacts": true,
+  "preserve_integration_failure": true
+}
