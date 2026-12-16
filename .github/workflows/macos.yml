@@ -28,7 +28,13 @@ permissions:
 jobs:
   verify:
     runs-on: macos-15
-    timeout-minutes: ${{ inputs.extended && 180 || 25 }}
+    timeout-minutes: 120
+    env:
+      EXTENDED: >-
+        ${{ inputs.extended ||
+            (github.event_name == 'pull_request' &&
+             github.event.pull_request.head.repo.full_name == github.repository &&
+             contains(github.event.pull_request.body, '[x] Run extended macOS benchmarks')) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,7 +55,6 @@ jobs:
       - name: Run native Mac planar launchers
         env:
           MPLBACKEND: Agg
-          EXTENDED: ${{ inputs.extended }}
         run: |
           export UAV_PYTHON="$(command -v python)"
           export UAV_PLANAR_VENV="$RUNNER_TEMP/mac venv"
@@ -57,10 +62,16 @@ jobs:
           ./setup/macos/Launchers/21_Set_Up_Python.command
           ./setup/macos/start.command core
           ./setup/macos/Launchers/23_Run_PPO_Smoke.command
-          if [[ "$EXTENDED" == true ]]; then
-            ./setup/macos/Launchers/24_Run_PPO_Exploratory.command
-            ./setup/macos/Launchers/25_Run_PPO_Confirmation.command
-          fi
+      - name: Run both extended CPU benchmarks on Apple Silicon
+        if: env.EXTENDED == 'true'
+        env:
+          MPLBACKEND: Agg
+        run: |
+          export UAV_PYTHON="$(command -v python)"
+          export UAV_PLANAR_VENV="$RUNNER_TEMP/mac venv"
+          export UAV_PLANAR_RUNS="$RUNNER_TEMP/mac results"
+          ./setup/macos/Launchers/24_Run_PPO_Exploratory.command
+          ./setup/macos/Launchers/25_Run_PPO_Confirmation.command
       - name: Validate Lima configuration without starting a virtual machine
         run: |
           if ! command -v limactl >/dev/null; then brew install lima; fi
