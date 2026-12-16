@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" translate="no"><meta charset="utf-8"><meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Isaac Lab · All measured layouts</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#edf7fb;background:#091522;font:16px/1.4 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1530px;margin:auto;padding:20px 30px}header,section,.row,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(23px,2.1vw,35px);letter-spacing:-.04em;margin:3px 0 0}h2{margin:0;font-weight:600;font-size:23px}p{margin:5px 0;color:#adbfce}small{font-size:12px;letter-spacing:.12em;color:#6be0d2;font-weight:700}
+header{padding-bottom:15px}a{color:#7be8df}button,select,input{color:inherit;background:#13283b;border:1px solid #425765;border-radius:7px;padding:7px 12px;font:inherit;max-width:100%}
+button{cursor:pointer;font-weight:600}button:hover,button:focus-visible,select:focus{outline:1px solid #68e4d3}button.on,#play{color:#05202c;background:#68e4d3;border-color:#68e4d3}button:disabled{opacity:.54}
+nav{border-top:1px solid #34475b;border-bottom:1px solid #34475b;padding:12px 0}#group{display:flex;flex-wrap:wrap;gap:7px}.paths{display:grid;grid-template-columns:1fr 1fr;gap:19px;margin:16px 0}
+article{min-width:0;background:#102235;border:1px solid #2a4156;border-radius:11px;padding:15px 18px}.scene{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,23%);align-items:center;gap:13px;margin-top:11px}
+canvas{width:100%;max-height:59vh;object-fit:contain;display:block;background:#0b1928;border-radius:6px}dl,dt,dd{margin:0}dt{font-size:14px;color:#a9c3d1}dd{font-size:clamp(18px,1.6vw,25px);font-weight:600;margin-bottom:15px}dd:last-child{margin-bottom:0}
+.role{font-size:13px;color:#abc6d8}.result{font-size:18px;font-weight:600}#seek{accent-color:#68e4d3;flex:1;padding:0;min-width:180px}#time{min-width:62px;text-align:right}.key{display:flex;gap:18px;color:#cddce5;font-size:14px;flex-wrap:wrap}.green{color:#82e9a6}.gray{color:#b4c7d6}.yellow{color:#ffc876}.tip{color:#9cc0d7}
+footer{padding:14px 0;justify-content:flex-start;border-top:1px solid #35495b;margin-top:14px;font-size:14px}#deck{padding:16px 0 12px}#bank{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+#bank button{font-size:14px;min-width:66px;font-weight:500}#bank button.diff:not(.on){border-color:#d8a363;color:#f9d49a}#bank button.timeout:not(.on){color:#f399c7}
+#note{color:#b6cbd9;font-size:14px}#counter{font-weight:650;color:#7bddda}#cycle{accent-color:#68e4d3}#warning{color:#ffb987}
+@media(max-width:1130px){.scene{display:block}dl{display:grid;grid-template-columns:repeat(5,1fr);margin-top:10px;gap:1px 5px}dt{grid-row:1;font-size:12px}dd{grid-row:2;font-size:17px;margin:0}.paths{gap:11px}}
+@media(max-width:765px){main{padding:15px}.paths{grid-template-columns:1fr}article{padding:12px}dl{grid-template-columns:repeat(3,1fr)}dt,dd{grid-row:auto;grid-column:auto}dl{display:flex;flex-wrap:wrap;align-items:baseline;gap:7px}dd{margin-right:10px}nav{justify-content:start}}
+</style>
+<main>
+<header><div><small>WIA3002 &nbsp; / &nbsp; ISAAC LAB &nbsp; / &nbsp; SAVED EPISODES</small><h1>Obstacle avoidance across 106 layouts</h1></div>
+<div><div id="counter"></div><p>Fixed height · 0.1 s steps · No commands</p></div></header>
+<nav><div id="group"></div><div class="row"><select id="family" aria-label="Layout family"></select>
+<select id="filter" aria-label="Outcome filter"><option value="all">All outcomes</option><option value="difference">Different outcomes</option><option value="failed">Any nonarrival</option><option value="success">Both arrived</option></select></div></nav>
+<div id="deck" class="row"><div><h2 id="place"></h2><div id="note"></div></div>
+<div class="row"><button id="prev" title="Previous layout">←</button><select id="choice" aria-label="Layout ID"></select><button id="next" title="Next layout">→</button></div></div>
+<div class="key"><span class="gray">○ Start</span><span class="green">◎ Goal radius 0.35 m</span><span class="yellow">● Obstacle</span><span class="tip">Dashed line · U exit</span><span>Grid · 1 m</span><span>North ↑ &nbsp; East →</span></div>
+<div class="paths" id="cards"></div>
+<div id="warning" hidden>No layouts match. Choose another outcome or controller.</div>
+<section><button id="play">Pause</button><button id="restart">Restart</button><button id="finish">End state</button><span id="time"></span>
+<input type="range" id="seek" min="0" max="24" step="0.1" value="0" aria-label="Playback time in seconds">
+<select id="rate" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+<label><input id="cycle" type="checkbox" checked> Cycle layouts</label></section>
+<footer><span id="comparison"></span><span id="paired"></span></footer>
+<details><summary>Choose a layout by ID</summary><div id="bank"></div><p>Gold border means different outcomes. Pink text marks a nonarrival on both sides.</p></details>
+<footer><div id="scope"></div><p>Interpolation helps show motion between the recorded points. Times, distances and outcomes come from the original sample clock. A missing exit or arrival stays blank. Replays never change the study.</p></footer>
+</main>
+<script>
+'use strict';
+const db=@LAB@;
+const $=k=>document.getElementById(k), colors=['#fd8ccc','#50ebde'], special={open:'Open space',single_obstacle:'Single post',staggered:'Staggered posts',corridor:'Corridor',u_trap:'U-shaped obstacle',u_stress:'Varied U shape'};
+const groups={all:'All 106',paired:'Diagnostic 6',standard:'Standard 60',varied:'Varied U 40'}, methods=db.actors;
+const title=m=>db.factorial?m.replace(/^(long|short)([12])-/,(_,r,k)=>r+' ×'+k+'  /  ').replace('-',' · '):m==='PPO'?'Revised PPO · '+db.seed:m==='PPO-v1'?'Prior PPO':m==='APF'?'APF':m.replace('-',' · ');
+const num=(x,k=1)=>x==null?'—':x.toFixed(k)+' s';
+const panel=['left','right'].map((side,i)=>{
+ const node=document.createElement('article');
+ node.innerHTML='<div class="row"><div class="row"><select aria-label="'+side+' controller" id="'+side+'"></select><span class="role"></span></div><span class="result"></span></div><div class="scene"><canvas width="900" height="900"></canvas><dl>'+['Goal distance','Exit','Arrival','After exit','Full path'].map(k=>'<dt>'+k+'</dt><dd>—</dd>').join('')+'</dl></div>';
+ $('cards').append(node);const pick=$(side);
+ methods.forEach((m,j)=>pick.add(new Option(title(m),j)));pick.value=i;pick.style.color=colors[i];
+ return {node,pick,canvas:node.querySelector('canvas'),role:node.querySelector('.role'),status:node.querySelector('.result'),values:[...node.querySelectorAll('dd')]};
+});
+let focus='all',chosen=0,time=0,records=[],playing=true,until=0,last=0;
+const family=$('family'),type=$('filter'),sel=$('choice');
+family.add(new Option('Every family','all'));
+for(let key of new Set(db.layouts.map(e=>e.layout.family)))family.add(new Option(special[key]||key,key));
+for(let [key,label] of Object.entries(groups)){
+ const b=document.createElement('button');b.innerText=label;b.dataset.group=key;
+ b.onclick=()=>{focus=key;family.value='all';update()};$('group').append(b);
+}
+const pair=info=>panel.map(p=>info.traces[+p.pick.value]), isOK=r=>r.outcome==='arrival', stopAt=a=>Math.max(...pair(a).map(r=>(r.path.length-1)/10));
+function update(){
+ const prior=records[chosen]?.layout.id;
+ records=db.layouts.filter(row=>{
+  const [a,b]=pair(row),ok=type.value==='all'||(type.value==='difference'&&a.outcome!==b.outcome)||(type.value==='failed'&&(!isOK(a)||!isOK(b)))||(type.value==='success'&&isOK(a)&&isOK(b));
+  return ok&&(focus==='all'||focus===row.split)&&(family.value==='all'||family.value===row.layout.family);
+ });
+ $('counter').textContent=records.length+' of 106 layouts · '+db.total+' stored episodes';
+ document.querySelectorAll('[data-group]').forEach(b=>b.classList.toggle('on',b.dataset.group===focus));
+ $('bank').replaceChildren();sel.replaceChildren();
+ for(let [i,o] of records.entries()){
+  let l=o.layout;sel.add(new Option((i+1)+' / '+records.length+'    ·    '+l.layout_seed,i));
+  const b=document.createElement('button');b.textContent=l.layout_seed;b.title=special[l.family]+' · '+o.split;
+  let [x,y]=pair(o);b.className=x.outcome!==y.outcome?'diff':isOK(x)?'ok':'timeout';
+  b.onclick=()=>show(i);$('bank').append(b)
+ }
+ let empty=!records.length;
+ $('warning').hidden=!empty;
+ for(let k of ['play','restart','finish','prev','next','choice','seek'])$(k).disabled=empty;
+ if(empty){playing=false;$('place').textContent='No matching layouts';$('note').textContent=$('comparison').textContent=$('paired').textContent='';for(let p of panel){p.canvas.getContext('2d').clearRect(0,0,900,900);p.status.textContent='—';p.values.forEach(x=>x.textContent='—')}return}
+ show(Math.max(0,records.findIndex(x=>x.layout.id===prior)))
+}
+function show(index){
+ if(!records.length)return;
+ chosen=(index+records.length)%records.length;sel.value=chosen;
+ let r=records[chosen],l=r.layout;
+ $('place').textContent=special[l.family]+'   ·   '+l.layout_seed;
+ $('note').textContent=({paired:'Familiar layout · Also measured in Gazebo',standard:'Additional standard layout · Evaluation only',varied:'Varied U · Evaluation only'})[r.split]+(l.stress?'   /   Depth '+l.stress.depth_m.toFixed(2)+' m   /   Half-width '+l.stress.half_width_m.toFixed(2)+' m   /   Heading '+l.stress.heading_deg.toFixed(1)+'°':'');
+ [...$('bank').children].forEach((b,i)=>b.classList.toggle('on',chosen===i));
+ $('seek').max=stopAt(r);$('paired').replaceChildren();
+ const [x,y]=pair(r);
+ $('comparison').textContent=isOK(x)&&isOK(y)?'Time to arrival, left minus right   '+num((x.path.length-y.path.length)/10)+(x.exit!=null&&y.exit!=null?'    ·    After exit   '+num((x.path.length-x.exit-y.path.length+y.exit)/10):''):'No time difference reported unless both controllers reach the goal.';
+ if(r.split==='paired'&&db.linked){
+  let a=document.createElement('a');a.href='Compare.html#scene-'+(db.layouts.filter(d=>d.split==='paired').indexOf(r)+1);a.textContent='Open recorded PX4 comparison ↗';a.target='_blank';$('paired').append(a)
+ }
+ for(let p of panel)p.role.textContent=db.factorial?'Factorial':+p.pick.value>2?'Sensitivity':'Primary';
+ time=until=0;last=performance.now();setPlay(true);draw()
+}
+function setPlay(v){playing=v;until=0;last=performance.now();$('play').textContent=v?'Pause':'Play'}
+function draw(){
+ let o=records[chosen];if(!o)return;
+ let l=o.layout, routes=pair(o);$('seek').value=time;$('time').textContent=num(time);
+ const X=x=>450+x*69,Y=y=>450-y*69;
+ panel.forEach((p,i)=>{
+  const t=routes[i],path=t.path,end=(path.length-1)/10,local=Math.min(time,end),reached=local>=end-1e-5;
+  let step=Math.min(Math.floor(local*10+1e-7),path.length-1),f=local*10-step,here=path[step],next=path[Math.min(step+1,path.length-1)];
+  let [x,y]=here.map((a,k)=>a+(next[k]-a)*f),col=colors[i],c=p.canvas.getContext('2d');
+  const line=(points,stroke,width,dash=[])=>{c.beginPath();c.setLineDash(dash);c.lineWidth=width;c.strokeStyle=stroke;points.forEach(([x,y],k)=>c[k?'lineTo':'moveTo'](X(x),Y(y)));c.stroke();c.setLineDash([])};
+  function dot(x,y,r,fill,stroke='',w=3){c.beginPath();c.arc(X(x),Y(y),r*69,0,Math.PI*2);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}}
+  c.fillStyle='#0b1928';c.fillRect(0,0,900,900);
+  for(let j=-6;j<=6;j++){let col=Math.abs(j)==6?'#547391':j?'#243948':'#3b566c';line([[j,-6],[j,6]],col,1.8);line([[-6,j],[6,j]],col,1.8)}
+  if(o.plane){let [[mx,my],[a,b],r]=o.plane;line([[-1.82],[1.82]].map(([v])=>[mx+a*r-v*b,my+b*r+v*a]),'#a1c7e5',3,[11,10])}
+  for(let [x,y,r] of l.obstacles)dot(x,y,r,'#b76c29','#ffc783',3);
+  dot(...l.start,.17,'#213348','#b8d1dc',3);dot(...l.goal,.35,'#164537','#87eca5',4);dot(...l.goal,.07,'#87eca5');
+  line(path.slice(0,step+1).concat([[x,y]]),col,6);
+  dot(x,y,.245,'#111e33',col,4);
+  for(let a of [-1,1])for(let b of [-1,1])dot(x+.21*a,y+.21*b,.099,col,'#0a182c',1.8);
+  dot(x,y,.069,'#f9feff');
+  let done=reached&&isOK(t),exit=t.exit!=null&&time>=t.exit/10,dist=Math.hypot(x-l.goal[0],y-l.goal[1]);
+  p.status.textContent=reached?t.outcome==='arrival'?'Arrived':t.outcome==='timeout'?'Timeout':'Collision':exit?'After exit':'Navigating';
+  p.status.style.color=done?'#86eda8':reached?'#ffb26c':col;
+  let vals=[dist.toFixed(2)+' m',num(exit?t.exit/10:null),num(done?end:null),num(done&&exit?end-t.exit/10:null),t.length.toFixed(2)+' m'];
+  p.values.forEach((cell,j)=>cell.textContent=vals[j]);
+ })
+}
+for(const p of panel)p.pick.onchange=update;family.onchange=type.onchange=update;sel.onchange=()=>show(+sel.value);
+$('prev').onclick=()=>show(chosen-1);$('next').onclick=()=>show(chosen+1);
+$('play').onclick=()=>{if(!playing&&time>=+$('seek').max)time=0;setPlay(!playing);draw()};
+$('restart').onclick=()=>show(chosen);$('finish').onclick=()=>{time=+$('seek').max;setPlay(false);draw()};
+$('seek').oninput=e=>{time=+e.target.value;setPlay(false);draw()};
+$('scope').textContent='All three primary methods use the same 106 layouts. '+(methods.length>3?'Five further checkpoints are shown separately as sensitivity tests. BC is the clone before PPO fine-tuning. ':'')+'Selected seed '+db.seed+' · Primary data SHA-256 '+db.digest.slice(0,16)+'…';
+if(db.factorial){
+ document.title='Isaac Lab · Training comparisons';
+ document.querySelector('h1').textContent='Training routes and post-turn weights';
+ document.querySelector('header small').textContent='WIA3002   /   ISAAC LAB   /   POST-SELECTION STUDY';
+ $('scope').textContent='Long and short refer to the teacher route. ×1 and ×2 refer to copies of the final two U phases. BC precedes anchored PPO. The 24 checkpoints reuse 636 episodes and add 1,908 on known layouts. No actor was selected from this comparison.';
+ $('scope').insertAdjacentHTML('beforeend',' &nbsp; <a href="cells.csv">Individual results</a> &nbsp; <a href="summary.json">Contrasts</a> &nbsp; <a href="../Isaac-All.html">Primary test</a>');
+}
+function selectLink(){
+const hash=new URLSearchParams(location.hash.slice(1));
+if(hash.has('id')){focus='all';family.value='all';type.value='all'}
+for(let [n,p] of panel.entries()){let wanted=methods.indexOf(hash.get(n?'right':'left'));if(wanted>=0)p.pick.value=wanted}
+update();let start=records.findIndex(a=>a.layout.id===hash.get('id'));if(start>=0){
+ $('cycle').checked=hash.get('cycle')==='1';
+ show(start);
+ if(hash.get('end')==='1')$('finish').click()
+}
+}
+selectLink();
+window.addEventListener('hashchange',selectLink);
+function frame(ts){
+ if(playing&&records.length){
+  const t=+$('seek').max;
+  if(time<t){time=Math.min(t,time+Math.min(.075,Math.max(0,(ts-last)/1000))*+$('rate').value);draw()}
+  else if(!$('cycle').checked)setPlay(false);
+  else if(!until)until=ts+1850;
+  else if(ts>until)show(chosen+1)
+ }
+ last=ts;requestAnimationFrame(frame)
+}
+document.addEventListener('keydown',e=>{
+ if(['INPUT','SELECT','BUTTON'].includes(e.target.tagName))return;
+ let k={'ArrowLeft':'prev','ArrowRight':'next',' ':'play',End:'finish'}[e.key];if(k){e.preventDefault();$(k).click()}
+});
+requestAnimationFrame(frame)
+</script></html>

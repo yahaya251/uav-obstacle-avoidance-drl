@@ -1,0 +1,11 @@
+{
+  "buffer_m": 0.62,
+  "projection_horizon_s": 1.4,
+  "lead_s": 0.22,
+  "sectors": 36,
+  "algorithms": [
+    "APF",
+    "PPO",
+    "PPO-v1"
+  ]
+}

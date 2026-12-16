@@ -79,7 +79,7 @@ function Install-Planar {
     }
     Assert-PlanarPython
     Invoke-CheckedNative $uv @('pip', 'install', '--python', $python, '--torch-backend', 'cpu',
-        'torch==2.6.0+cpu', '--editable', '.[benchmark,plots]')
+        'torch==2.6.0+cpu', '--editable', '.[benchmark,plots,flight]')
     Invoke-CheckedNative $uv @('pip', 'check', '--python', $python)
 }
 

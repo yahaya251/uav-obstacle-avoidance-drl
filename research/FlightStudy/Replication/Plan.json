@@ -1,0 +1,19 @@
+{
+  "standard": [
+    92000,
+    92099
+  ],
+  "varied": [
+    93000,
+    93079
+  ],
+  "controllers": [
+    "APF",
+    "APF-VG",
+    "PPO-v1",
+    "PPO"
+  ],
+  "common_filter": true,
+  "allow_overlap": false,
+  "allow_reselection": false
+}

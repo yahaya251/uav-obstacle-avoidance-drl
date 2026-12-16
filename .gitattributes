@@ -1,2 +1,11 @@
 *.sh text eol=lf
 *.cmd text eol=crlf
+
+*.command text eol=lf
+research/** text eol=lf
+research/**/*.gz binary
+research/**/*.cmd text eol=crlf
+isaac_lab/escape*.py text eol=lf
+isaac_lab/paired*.py text eol=lf
+setup/flight-guest/** text eol=lf
+setup/macos/** text eol=lf

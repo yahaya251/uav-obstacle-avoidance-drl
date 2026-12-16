@@ -1,0 +1,63 @@
+"""Select by held-out validation only, then export the frozen inference actor."""
+from pathlib import Path
+from hashlib import sha256
+import sys,json,math,zipfile,io
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parents[2]
+LAB=ROOT/"isaac_lab"
+def sha(p):return sha256(p.read_bytes()).hexdigest()
+def validate(base):
+    scores=[]
+    for seed in (7,17,27):
+        folder=base/f"seed{seed}"
+        f=folder/"training.json"
+        m=json.loads(f.read_bytes())
+        if not (m["status"]=="completed" and m["seed"]==seed and m["rl_steps"]==303104 and
+                m["teacher_routes"]==300 and not m["control"] and m["examples"]==49451 and
+                m.get("base_trainer_sha256",m["source"])==sha(LAB/"escape_train.py") and
+                m["protocol"]==sha(LAB/"escape_protocol.py")):
+            raise ValueError(f"Training receipt mismatch in {folder}")
+        for k,digest in m["files"].items():
+            if sha(folder/k)!=digest:raise ValueError("Training evidence changed")
+        sets=(m["episodes_ppo"],m["variation_ppo"])
+        scores.append(dict(seed=seed,standard=sets[0]["success"],varied=sets[1]["success"],
+                     successes=sum(z["success"] for z in sets),u_arrivals=sum(z["u_success"] for z in sets),
+                     steps=sum(e["steps"] for z in sets for e in z["episodes"].values()),
+                     digest=sha(f),elapsed_s=m["elapsed_seconds"],ppo_s=m["rl_seconds"]))
+    return sorted(scores,key=lambda s:(-s["successes"],-s["u_arrivals"],s["steps"],s["seed"]))
+
+def select(base):
+    import torch
+    import numpy as np
+    scores=validate(base)
+    seed=scores[0]["seed"]
+    src=base/f"seed{seed}"/"ppo.zip"
+    with zipfile.ZipFile(src) as z:
+        state=torch.load(io.BytesIO(z.read("policy.pth")),map_location="cpu",weights_only=True)
+    layers=[]
+    obs=torch.rand((256,40),generator=torch.Generator().manual_seed(3260))
+    obs[:,36:]=2.*obs[:,36:]-1.
+    y=obs.clone()
+    for name,activation in (("mlp_extractor.policy_net.0","tanh"),("mlp_extractor.policy_net.2","tanh"),("action_net","clip")):
+        w,b=state[name+".weight"],state[name+".bias"]
+        layers.append(dict(weight=w.tolist(),bias=b.tolist(),activation=activation))
+        y=torch.nn.functional.linear(y,w,b)
+        y=y.tanh() if activation=="tanh" else y.clamp(-1.,1.)
+    data=dict(seed=seed,source_sha256=sha(src),layers=layers)
+    out=base/"actor_v2.json"
+    out.write_text(json.dumps(data,separators=(",",":"),allow_nan=False),encoding="ascii")
+    meta=dict(seed=seed,model_sha256=sha(src),actor_sha256=sha(out),scores=scores,
+              trainer_adapter_sha256=sha(HERE/"train.py"),protocol_sha256=sha(HERE.parent/"Protocol.json"),
+              selection="Validation only. Max arrivals, max U arrivals, min steps, min seed")
+    w=base/"winner.json"
+    w.write_text(json.dumps(meta,indent=2),encoding="ascii")
+    sys.path[:0]=[str(HERE.parent/"Sim"),str(HERE.parents[1]/"CrossSim/Policy")]
+    import controller
+    controller.HERE=base
+    replay=np.array([controller.action("PPO",row) for row in obs.tolist()])
+    meta["export_max_absolute_error"]=float(np.abs(y.numpy()-replay).max())
+    if meta["export_max_absolute_error"]>1e-5:raise ValueError("Actor export accuracy")
+    w.write_text(json.dumps(meta,indent=2,allow_nan=False)+"\n",encoding="ascii")
+    print(json.dumps(meta,indent=2))
+
+if __name__=="__main__":select(Path(sys.argv[1]).resolve())

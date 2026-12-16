@@ -1,5 +1,11 @@
 # UAV Obstacle Avoidance in Unknown Static Layouts
 
+[Flight study](research/FlightStudy) · [Offline replay](Run-Flight-Review.cmd) · [Windows stages](Run-Complete-Steps.cmd) · [Ubuntu guest](setup/flight-guest) · [macOS](setup/macos)
+
+The flight study adds a separate, local-only ROS 2 and PX4 SITL experiment. Run `python -m pip install -e ".[flight]"` and `python research/FlightStudy/Tools/replay.py` for the recorded six-scene viewer in `research/FlightStudy/Runs/study01/Compare.html`. The replay uses exported trajectories and inference weights. New training and PX4 capture require dedicated simulator environments.
+
+## Planar benchmark and passive monitor
+
 This research prototype compares proximal policy optimization (PPO), an artificial potential field (APF), and direct goal seeking on identical planar obstacle layouts. A separate software-in-the-loop (SITL) stack checks simulated LiDAR and flight-controller telemetry. The SITL monitor logs APF velocity recommendations while PX4 stays disarmed; it does not send flight commands or evaluate closed-loop avoidance.
 
 Use the repository guide to run the full Windows workflow, set up the Ubuntu desktop, or open the looping Isaac Lab demonstration. [Project and run guide](docs/project-and-run-guide.md) · [Release history](CHANGELOG.md)

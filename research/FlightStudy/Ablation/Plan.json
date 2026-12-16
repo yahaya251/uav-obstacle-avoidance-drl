@@ -1,0 +1,27 @@
+{
+  "teacher_offsets_m": {
+    "long": [
+      1.55,
+      1.6
+    ],
+    "short": [
+      1.4,
+      1.48
+    ]
+  },
+  "copies": [
+    1,
+    2
+  ],
+  "stages": [
+    "BC",
+    "PPO"
+  ],
+  "seeds": [
+    7,
+    17,
+    27
+  ],
+  "reuse_cell": "short2",
+  "allow_reselection": false
+}
