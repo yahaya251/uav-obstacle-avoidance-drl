@@ -1,5 +1,7 @@
 # Clean install and demonstration
 
+[Project explanation](project-explained.md) · [Brief lab introduction](lab-brief.md) · [CPU scan experiment](../research/ScanStudy/README.md)
+
 Use a separate clone for each machine. Copying a virtual environment, a guest disk or a private SSH identity from another installation can invalidate the test. Keep the checkout on a local disk and preserve its directory structure.
 
 Use a fresh study name when the simulation harness changes. Keep prior captures with the code that generated them.

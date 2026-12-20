@@ -41,3 +41,17 @@ guest.conf
 *.tex
 seed.raw
 server-identity*
+
+# Local scan recordings, configuration and review outputs
+*.db3
+*.db3-*
+*.db3.*
+*.mcap
+*.mcap.*
+/research/ScanStudy/**/*.json
+!/research/ScanStudy/templates/recording.json
+/research/ScanStudy/**/*.csv
+!/research/ScanStudy/templates/reference.csv
+!/research/ScanStudy/examples/synthetic-reference.csv
+/research/ScanStudy/records/
+/research/ScanStudy/results/

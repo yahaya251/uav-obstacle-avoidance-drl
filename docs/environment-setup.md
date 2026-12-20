@@ -1,5 +1,7 @@
 # Development Environment
 
+> This guide covers the planar benchmark and passive monitor. For closed-loop PX4 simulation, see the [project walkthrough](project-explained.md) and [Windows and Ubuntu instructions](clean-install.md).
+
 The planar benchmark runs natively on Windows, macOS, and Ubuntu. The passive simulator runs on Ubuntu 24.04, either directly or in a Lima guest on macOS. Keep the benchmark environment separate from the system Python used by ROS 2.
 
 | Component | Project baseline |
@@ -101,4 +103,4 @@ Start on Ubuntu 24.04 LTS and clone the repository into your own checkout. Run `
 
 QGroundControl is optional; neither the benchmark nor the passive SITL acceptance checks depend on it. Install the signed build for your platform from the [official download instructions](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/getting_started/download_and_install.html) or the [v5.1.5 release assets](https://github.com/mavlink/qgroundcontrol/releases/tag/v5.1.5).
 
-On macOS, the v5.1.5 build passed signature and notarization checks, launched, and opened UDP 14550. This checks the application and local listener only. MAVLink connectivity between the host and guest was not verified. The simulator's confirmed evidence is from the ROS graph, LiDAR scan and monitor logs, with PX4 disarmed. There is no measured closed-loop PX4 navigation or real-flight outcome in this release.
+On macOS, the v5.1.5 build passed signature and notarization checks, launched, and opened UDP 14550. This checks the application and local listener only. MAVLink connectivity between the host and guest was not verified. The simulator's confirmed evidence is from the ROS graph, LiDAR scan and monitor logs, with PX4 disarmed. The separate [flight study](project-explained.md) includes measured closed-loop PX4 simulation. Physical flight remains unverified.

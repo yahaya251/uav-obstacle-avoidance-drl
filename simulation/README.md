@@ -131,4 +131,4 @@ The default output is a new `runs/live-<UTC-timestamp>/` directory. Use `--outpu
 
 For startup failures, check `gazebo-server.log` for display and renderer errors, `scan-bridge.log` for bridge errors, and `agent.log` and `px4.log` for DDS and model attachment. If the dashboard loads but checks fail, read its readiness reasons and confirm that the PX4 firmware and message overlay match. If port forwarding fails in Lima, check the guest dashboard first, then the corresponding host port.
 
-[QGroundControl](../docs/environment-setup.md#qgroundcontrol) is optional and is not part of the monitor acceptance checks. Closed-loop navigation, moving obstacles, and physical flights have not been validated.
+[QGroundControl](../docs/environment-setup.md#qgroundcontrol) is optional and is not part of the monitor acceptance checks. The separate [flight study](../docs/project-explained.md) checks closed-loop navigation in static Gazebo layouts. Moving obstacles and physical flight remain unverified.
