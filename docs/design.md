@@ -1,5 +1,7 @@
 # System Design and Experiment Interpretation
 
+> This guide covers the planar benchmark and passive monitor. For closed-loop PX4 simulation, see the [project walkthrough](project-explained.md) and [Windows and Ubuntu instructions](clean-install.md).
+
 ### Execution paths
 
 1. **Offline benchmark.** A 2D kinematic simulator generates 720 horizontal range beams from the layout and advances in 0.1-second steps. The observation builder compresses the scan and appends the relative goal and measured horizontal velocity. PPO, the artificial potential field (APF) and the goal-seeking controller use the same observation and action constraints. The environment applies the guarded action, checks the swept path segment for collision, and records the outcome.

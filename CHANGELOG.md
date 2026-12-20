@@ -1,5 +1,21 @@
 # Release history
 
+## 2026-12-21 · Navigation guides and offline scan analysis
+
+- Add the [short introduction](docs/lab-brief.md) and [project walkthrough](docs/project-explained.md). Distinguish the recorded flight study, live Isaac demonstration and passive monitor.
+- Package a CPU experiment with 48 synthetic paths and a standalone comparison viewer. Add an optional offline ROS 2 recording reviewer, stationary reference checks, blank templates and synthetic tests.
+- Keep the published policy and replay inputs unchanged. Exclude local recordings and review outputs from source control.
+
+[Previous main](https://github.com/yahaya251/uav-obstacle-avoidance-drl/commit/df5b8c5158a4a4f38d5d878b9961dbc1ff83d0d3) · [Rollback branch](https://github.com/yahaya251/uav-obstacle-avoidance-drl/tree/rollback/pre-project-guides-20261221)
+
+## 2026-12-17 · Clean installation and bounded Gazebo comparisons
+
+[PR #5](https://github.com/yahaya251/uav-obstacle-avoidance-drl/pull/5) added the independent Windows and Ubuntu installation workflow, arena walls, navigation-focused playback, recovery of interrupted starts and launcher checks.
+
+## 2026-12-16 · Portable flight study
+
+[PR #4](https://github.com/yahaya251/uav-obstacle-avoidance-drl/pull/4) added the portable Isaac Lab and PX4 simulation workflows and curated replay inputs.
+
 ## 2026-12-09 demonstration workflows
 
 - Add Windows one-click and numbered demonstration launchers with report viewing and a persistent Isaac Lab loop.

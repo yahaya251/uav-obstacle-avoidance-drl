@@ -1,14 +1,49 @@
-# UAV Obstacle Avoidance in Unknown Static Layouts
+# UAV obstacle avoidance in unknown static layouts
 
-[Clean install and demonstration](docs/clean-install.md) · [Flight study](research/FlightStudy) · [Offline replay](Run-Flight-Review.cmd) · [Windows stages](Run-Complete-Steps.cmd) · [Ubuntu guest](setup/flight-guest) · [macOS](setup/macos)
+[Lab introduction](docs/lab-brief.md) · [How the algorithm works](docs/project-explained.md) · [Windows and Ubuntu setup](docs/clean-install.md) · [Scan experiment](research/ScanStudy/README.md) · [Release history](CHANGELOG.md)
 
-The flight study adds a separate, local-only ROS 2 and PX4 SITL experiment. Run `python -m pip install -e ".[flight]"` and `python research/FlightStudy/Tools/replay.py` for the recorded six-scene viewer in `research/FlightStudy/Runs/study01/Compare.html`. The replay uses exported trajectories and inference weights. New training and PX4 capture require dedicated simulator environments.
+A drone has a destination and local range measurements, but no obstacle map. This project trains a fixed-height navigation policy from demonstrations and PPO, then compares it with artificial potential fields (APF). Isaac Lab supports training and evaluation. A separate ROS 2 and PX4 software-in-the-loop experiment tests how a simulated X500 follows those decisions in Gazebo.
+
+## Start with the simulation data
+
+Use Python 3.11 or 3.12 in a virtual environment. From the repository root, run the commands below. The first command installs the optional analysis dependencies. The remaining commands run locally without a VM, GPU or vehicle.
+
+```sh
+python -m pip install -e ".[flight,scan]"
+python research/FlightStudy/Tools/replay.py
+python research/ScanStudy/planar.py --out runs/scan-01
+python research/ScanStudy/planar.py --out runs/scan-01 --check
+```
+
+| Goal | Open or run | What to look for |
+| --- | --- | --- |
+| Review measured simulation paths | `research/FlightStudy/Runs/study01/Compare.html` | Select the single obstacle and compare when each controller turns |
+| Inspect a recorded flight in 3D | `research/FlightStudy/Runs/study01/Flight-3D.html` | Navigation segment, goal, contact or timeout |
+| Change the sensor input | `runs/scan-01/Paths.html` | Compare the ideal scan with a 10° indexing error |
+| Present on Windows | [Setup and launchers](docs/clean-install.md) | Choose the offline viewer, the live Isaac loop or the Gazebo replay |
+| Collect a new simulation | [Full study](docs/clean-install.md#choose-the-workflow) | Use an unused study name on a configured host and guest |
+
+The scan command creates a fresh directory. On later checks keep `--check` or choose another output name. The replay uses exported data. New training and PX4 acquisition require dedicated simulator environments.
+
+## How to interpret the results
+
+For the six main public `study01` layouts, the learned policy arrived on 6/6 and basic APF on 2/6, with four contacts. With a common approach filter, basic APF reached 3/6 and the virtual-goal rule reached 6/6. Read the [paired comparisons and limitations](docs/project-explained.md#what-the-published-simulation-shows) before comparing speed. All flight results describe simulation.
+
+### Current project map
+
+| Folder | Purpose |
+| --- | --- |
+| [FlightStudy](research/FlightStudy) | Teacher demonstrations, model selection, simulated tracking, validation and saved views |
+| [ScanStudy](research/ScanStudy) | Synthetic scan errors, offline ROS 2 bag checks and stationary references |
+| [CrossSim](research/CrossSim) | Shared analytical ranges, action limits and geometry |
+| [Isaac Lab](isaac_lab) | Batched training environments and policy evaluation |
+| [Windows](setup/windows) and [Ubuntu guest](setup/flight-guest) | Installation, launchers and simulator support |
 
 ## Planar benchmark and passive monitor
 
 This research prototype compares proximal policy optimization (PPO), an artificial potential field (APF), and direct goal seeking on identical planar obstacle layouts. A separate software-in-the-loop (SITL) stack checks simulated LiDAR and flight-controller telemetry. The SITL monitor logs APF velocity recommendations while PX4 stays disarmed; it does not send flight commands or evaluate closed-loop avoidance.
 
-Use the repository guide to run the full Windows workflow, set up the Ubuntu desktop, or open the looping Isaac Lab demonstration. [Project and run guide](docs/project-and-run-guide.md) · [Release history](CHANGELOG.md)
+The following guide covers the earlier planar and passive workflows. For active simulated flight use the setup guide above. [Project and run guide](docs/project-and-run-guide.md) · [Release history](CHANGELOG.md)
 
 | What to run | Where | Start here |
 | --- | --- | --- |

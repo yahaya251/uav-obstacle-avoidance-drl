@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "uav-obstacle-avoidance-drl"
-version = "0.2.0"
+version = "0.3.0"
 description = "Planar and Isaac Lab navigation benchmarks, measured replays and local PX4 SITL experiments"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
@@ -19,6 +19,7 @@ benchmark = [
 ]
 flight = ["numpy==1.26.4", "pyulog==1.4.0"]
 plots = ["matplotlib>=3.8,<4"]
+scan = ["numpy==1.26.4", "rosbags==0.11.11"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
