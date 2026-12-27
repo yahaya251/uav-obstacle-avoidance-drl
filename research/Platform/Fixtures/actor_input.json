@@ -1,0 +1,91 @@
+{
+  "schema": "actor-input/1",
+  "scope": "post-selection Torch diagnostic",
+  "script": "c9f09d0c88a8409dd2a7cce35ce54c5968282f68d443f5f222d9703db58512e6",
+  "device": "cuda:0",
+  "setup": "2a7d7644b3f30a157f9e826913946c23dadb1a7590f2b0c6216a2fe1278e2e80",
+  "actor": "95a11f5ae730d3d2c5653d17af91e4876a822dbac33fb16bbd1e418e38fc5fdf",
+  "sha256": "6150137aa4e9202510b71411b53e40c600867fcd4db2f6b8db6a8086492cb1a5",
+  "rank_seed": 38205,
+  "replayed": 1400,
+  "intervention": 1400,
+  "comparison": {
+    "original": {
+      "both": 200,
+      "observed_only": 0,
+      "all_ones_only": 0,
+      "neither": 0,
+      "observed": 200,
+      "all_ones": 200,
+      "observed_steps": 25265,
+      "all_ones_steps": 25202,
+      "collisions": 0
+    },
+    "loss1": {
+      "both": 200,
+      "observed_only": 0,
+      "all_ones_only": 0,
+      "neither": 0,
+      "observed": 200,
+      "all_ones": 200,
+      "observed_steps": 25186,
+      "all_ones_steps": 25107,
+      "collisions": 0
+    },
+    "loss3": {
+      "both": 200,
+      "observed_only": 0,
+      "all_ones_only": 0,
+      "neither": 0,
+      "observed": 200,
+      "all_ones": 200,
+      "observed_steps": 25054,
+      "all_ones_steps": 24878,
+      "collisions": 0
+    },
+    "loss6": {
+      "both": 159,
+      "observed_only": 41,
+      "all_ones_only": 0,
+      "neither": 0,
+      "observed": 200,
+      "all_ones": 159,
+      "observed_steps": 24980,
+      "all_ones_steps": 29773,
+      "collisions": 0
+    },
+    "stuck3": {
+      "both": 163,
+      "observed_only": 34,
+      "all_ones_only": 0,
+      "neither": 3,
+      "observed": 197,
+      "all_ones": 163,
+      "observed_steps": 25509,
+      "all_ones_steps": 29312,
+      "collisions": 0
+    },
+    "false1": {
+      "both": 200,
+      "observed_only": 0,
+      "all_ones_only": 0,
+      "neither": 0,
+      "observed": 200,
+      "all_ones": 200,
+      "observed_steps": 25233,
+      "all_ones_steps": 25202,
+      "collisions": 0
+    },
+    "false3": {
+      "both": 200,
+      "observed_only": 0,
+      "all_ones_only": 0,
+      "neither": 0,
+      "observed": 200,
+      "all_ones": 200,
+      "observed_steps": 25209,
+      "all_ones_steps": 25202,
+      "collisions": 0
+    }
+  }
+}

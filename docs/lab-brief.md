@@ -4,14 +4,18 @@
 
 ## Forty-second explanation
 
-My project studies how a drone can reach a goal when it can only see local obstacles. I turn a modeled LiDAR cloud into 36 directions and add the goal offset and current velocity. The controller proposes horizontal motion ten times per second. I compare an artificial potential field with a policy trained from demonstrations and PPO. In Isaac Lab I can repeat decisions on many layouts. In Gazebo I can check whether PX4 follows them. On the single-post route, the retrained policy starts its turn earlier and reaches the goal in 10.044 seconds in the first run. The next question is how the real sensor sees that same obstacle.
+My project studies how a drone can reach a goal with only a local view of obstacles. If the LiDAR sees a distant wall and sees nothing in the next direction, both distances can look the same. I give the policy one extra flag per direction so it can tell the two cases apart. I train it with demonstrations and PPO, then compare it with a potential field. Isaac Lab tests the decisions. Gazebo checks the motion that results when PX4 follows them.
 
 ## What to show
 
 - Open the local review and select **Single post**. Pause before the turn. The colors identify separate flights on the same layout.
-- Use **Inspect LiDAR** for one track. The input covers the aircraft's height band. A sector with no usable point may also look clear to the policy.
-- Show the prior actor across the two Gazebo runs. On this route it arrived once and timed out once. Explain why two runs cannot predict reliability.
-- Switch to **Isaac Lab**. The vehicle moves at a fixed height. The live Isaac Lab window computes commands again. The browser and Ubuntu Gazebo display replay saved measurements.
+- Use **Inspect LiDAR** for one track. The input covers the aircraft's height band. Select a missing sector and a capped one. Both show range 1. Only the capped one has flag 1.
+- Choose **Show decision 43** and test the 130° flag. The new actor changes its raw request. The earlier actor ignores the change. Only the recorded command was flown in simulation.
+- Compare two runs of the same route. The position estimate guides control. The simulator pose determines arrival.
+- Switch to **Isaac Lab**. Choose 91005 and **Loop these three**. With a monitored way out, the shared guard allows a short move away from a nearby obstacle. The fixed-height test also works with the prior actor, so the guard explains these recoveries. The live Isaac Lab window computes commands again. The browser and Ubuntu Gazebo display replay saved measurements.
+
+- Open [the partial-loss recording](../research/Platform/Fixtures/Loss.html#layout=94087&condition=stuck3&method=PPO&time=3.1). The sensor lacks returns in the required retreat direction. This example explains a remaining failure.
+- Open [the same three starts in Gazebo](../research/Platform/Fixtures/Transfer.html) to compare the vehicle response with the fixed-height trajectory.
 
 ## Questions for the platform team
 

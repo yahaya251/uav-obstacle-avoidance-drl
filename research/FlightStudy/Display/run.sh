@@ -21,7 +21,7 @@ wait_for_frames() {
     for ((i=0;i<185;i++));do
         if ! systemctl --user is-active --quiet "$unit";then tail -30 "$log";return 1;fi
         if grep -qs '^Replay ' "$log";then
-            echo "Gazebo shows six recorded PX4 flight pairs per group. Left APF or APF-VG, right PPO."
+            echo "Gazebo displays recorded PX4 flight pairs. Left APF or APF-VG, right PPO."
             echo "Log $log"
             return 0
         fi

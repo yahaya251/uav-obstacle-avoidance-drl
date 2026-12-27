@@ -24,7 +24,7 @@ jobs:
           python -m uav_nav.checks --output runs/core-checks
           bash -n simulation/run.sh
           for script in setup/ubuntu-desktop/*.sh setup/flight-guest/*.sh setup/windows/demo/*.sh \
-                        setup/bootstrap-ubuntu.sh research/FlightStudy/{Desktop,Display,Sim}/*.sh; do
+                        setup/bootstrap-ubuntu.sh research/Platform/desktop.sh research/FlightStudy/{Desktop,Display,Sim}/*.sh; do
             bash -n "$script"
           done
           python -m py_compile setup/ubuntu-desktop/save-qemu-display.py setup/flight-guest/prepare_seed.py \
@@ -35,6 +35,20 @@ jobs:
           python -m pip install -e '.[benchmark]'
           python -m uav_nav.benchmark run --profile smoke --output runs/smoke
           python -m uav_nav.benchmark verify runs/smoke
+          python -B -I research/Platform/test_tensor.py -v
+          python -B -I research/Platform/test_platform.py -v
+          python -B -I research/Platform/check_diagnostics.py
+          python -B -I research/Platform/contrasts.py --check
+          python -B -I research/Platform/loss_view.py --check
+          python -B -I research/Platform/loss_pairs.py --check
+          python -B -I research/Platform/actor_input.py --check
+          python -B -I research/Platform/flag_example.py --check
+          python -B -I research/Platform/flag_response.py --check
+          python -B -I research/Platform/regression.py --check
+          python -B -I research/Platform/starts.py --check
+          python -B -I research/FlightStudy/Tools/catalog.py research/Platform/Fixtures --check
+          python -B -I research/Platform/render.py --check
+          python -B -I research/Platform/proximity.py --check
 
   verify-windows:
     runs-on: windows-2025
@@ -72,6 +86,10 @@ jobs:
           .\.venv-planar\Scripts\python.exe -I -B research/FlightStudy/Tools/navigation_test.py -v
           if ($LASTEXITCODE) { throw 'Navigation checks failed.' }
           .\.venv-planar\Scripts\python.exe -m unittest discover -s isaac_lab/tests -v
+          if ($LASTEXITCODE) { throw 'Geometry checks failed.' }
+          .\.venv-planar\Scripts\python.exe -I -B research/Platform/test_tensor.py -v
+          if ($LASTEXITCODE) { throw 'Coverage and retreat parity checks failed.' }
+          .\.venv-planar\Scripts\python.exe -B -m unittest discover -s isaac_lab -p "test_*.py" -v
       - name: Check both launcher menus and the recorded flight workflows
         shell: pwsh
         run: .\setup\windows\Test-Launchers.ps1

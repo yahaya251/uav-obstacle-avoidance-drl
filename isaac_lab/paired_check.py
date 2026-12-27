@@ -101,7 +101,10 @@ def audit(output, checkpoint, minimum, *, active_pairs=PAIRS, schedule=SCHEDULE)
         require(path.is_relative_to(HERE) and sha256(path.read_bytes()).hexdigest() == digest,
                 f"Implementation changed since launch: {name}")
     layouts = read("layouts.json")
-    require(len(layouts) == 2 * len(PAIRS), "Unexpected scene count.")
+    expected = 36 if len(active_pairs) == 9 else 2 * len(PAIRS)
+    slots = [i for pair in active_pairs for i in pair]
+    require(len(layouts) == expected and len(set(slots)) == len(slots) and
+            all(0 <= i < expected for i in slots), "Unexpected scene count or pair slots.")
     # Pin an atomically published result *before* reading the stream. A GUI can
     # already be writing a partial following cycle. Ignore events after this result.
     result = read("results.json")

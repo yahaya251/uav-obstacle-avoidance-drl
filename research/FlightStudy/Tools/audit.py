@@ -78,12 +78,17 @@ def verify_post_contact_stop(stop,term,rows,poses,log):
         require(stop["reason"]=="landing_deadline" and "Landing incomplete after 18 simulation seconds" in log
                 and 17.999<=stop["sim_s"]-begin<18.25,"Unconfirmed simulator stop")
 
-def inspect(folder,base):
+def inspect(folder,base,*,regression=False):
     c=folder/"capture"
     cfg=read(c/"session.json")
     job=read(folder/"case.json")
     m,key=job["method"],job["layout"]
-    layout=BANK[key]
+    if regression:
+        sys.path.insert(0,str(STUDY.parent/"Platform"))
+        from regression_geometry import bank,payload
+        layout=bank()[key]
+    else:
+        layout=BANK[key]
     status=read(folder/"status.json")
     require(status["name"]==folder.name and status["power"]==0,"Flight archive mismatch")
     impact=not status["accepted"]
@@ -125,6 +130,12 @@ def inspect(folder,base):
                 if name=="start.sh":data=data.replace(b"\r\n",b"\n")
                 require(hashlib.sha256(data).hexdigest()==h,"Input mismatch "+name)
     required=[CROSS/"Policy"/k for k in ("layouts.json","frozen.py","actor.json")]+[STUDY/"Sim"/"controller.py"]
+    if regression:
+        require(platform,"Unexpected regression profile")
+        inputs=payload()
+        for name,raw in inputs.items():
+            require(cfg["files"][name]==hashlib.sha256(raw).hexdigest(),"Regression input mismatch "+name)
+        required=[path for path in required if path.name not in inputs]
     profile="qingyun2" if platform else "guidance" if "detour.py" in cfg["files"] else "transfer" if "approach.py" in cfg["files"] else "registered"
     if platform:required.extend(proof.inputs(STUDY,CROSS))
     require((m=="APF-VG")==(profile=="guidance"),"Unexpected virtual-goal controller")
@@ -270,7 +281,7 @@ def inspect(folder,base):
         est=(layout["start"][0]+r["east"]-x0["east"],layout["start"][1]+r["north"]-x0["north"])
         if platform:
             # The sector part is independently verified against each 3D exposure above.
-            obs=rec["obs"][:36]+[0.,0.,r["vy"],r["vx"]]
+            obs=rec["obs"][:36]+[0.,0.,r["vy"],r["vx"]]+proof.pm.coverage(rec["lidar"]["missing"])
             require(near(rec["xyz"],[r["gz_x"],r["gz_y"],r["gz_z"]]),"Controller pose")
         else:obs=frozen.observation(layout,xy,(r["vy"],r["vx"]))
         obs[36:38]=[(b-a)/12. for a,b in zip(est,layout["goal"])]
@@ -302,7 +313,7 @@ def inspect(folder,base):
              round(r["east"]-x0["east"]+layout["start"][0],5),round(r["north"]-x0["north"]+layout["start"][1],5),
              round(x0["down"]-r["down"],5),round(r["voltage"],4),r["phase"]] for r in rows]
     times=sorted(d["policy_us"] for d in decisions)
-    return dict(**alignment,**({"redirects":tracker.redirects} if profile=="guidance" else {}),layout=key,method=m,profile=profile,projected=getattr(tracker,"projected",0),
+    return dict(**alignment,**({"retreat_steps":tracker.retreat_steps} if platform else {}),**({"redirects":tracker.redirects} if profile=="guidance" else {}),layout=key,method=m,profile=profile,projected=getattr(tracker,"projected",0),
         max_projection=getattr(tracker,"max_delta",0.),outcome=outcome,exit_s=exit_t,nav_s=timing,post_exit_s=timing-exit_t if exit_t else None,
         goal_m=distances[-1],path_m=paths(positions),displacement_m=math.dist(positions[0][:2],last[:2]),
         min_clearance_m=min(clearance(layout,*p[:2])-(radius-.2) for p in positions),contacts=len(physical),

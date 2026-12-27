@@ -119,7 +119,7 @@ def validation(model, bank, device):
     for step in range(1,HORIZON+1):
         obs, minimum = geo.observe(pos,vel)
         action = obs.new_tensor(model.predict(obs.cpu().numpy(), deterministic=True)[0])
-        vel, _ = limit_velocity_batch(action,vel,minimum,DT)
+        vel, _ = limit_velocity_batch(action,vel,minimum,DT,obs,geo.sector_directions)
         nxt = pos+vel*DT
         hit = geo.collision(pos,nxt)
         success = ~hit & ((geo.goal-nxt).norm(dim=1)<=CONFIG.goal_radius)
@@ -135,10 +135,46 @@ def validation(model, bank, device):
             "episodes":done}
 
 
+def corrupt_sectors(inputs, gen):
+    """BC-only augmentation. Recompute support and ranges as a pair.
+
+    Preserve all blind alarms. A false positive is an additional *capped*
+    return in a missing sector. This is an input fault, never a new obstacle.
+    """
+    import torch
+    if inputs.shape[1] != 76:
+        return inputs
+    ranges, flags = inputs[:, :36], inputs[:, 40:]
+    mode = torch.rand((len(inputs), 1), generator=gen)
+    rank = torch.rand((len(inputs), 36), generator=gen)
+    observed = (flags == 1) & (ranges > 0.)
+    # Randomly suppress one to six valid returns, or a contiguous block.
+    random_k = torch.randint(1, 7, (len(inputs), 1), generator=gen)
+    order = rank.masked_fill(~observed, 2.).argsort(dim=1).argsort(dim=1)
+    sparse = (mode < .30) & (order < random_k)
+    start = torch.randint(36, (len(inputs), 1), generator=gen)
+    block = (torch.arange(36) - start) % 36
+    width = torch.randint(2, 7, (len(inputs), 1), generator=gen)
+    adjacent = (mode >= .30) & (mode < .48) & (block < width)
+    drop = observed & (sparse | adjacent)
+    drop &= (flags.sum(dim=1, keepdim=True) > drop.sum(dim=1, keepdim=True))
+    # Smear the edge of a blind sector or replace its validity flags. This
+    # weakens dependence on a single fixed viewing direction in the teacher.
+    absent = flags == 0
+    order = rank.masked_fill(~absent, 2.).argsort(dim=1).argsort(dim=1)
+    count = torch.randint(1, 5, (len(inputs), 1), generator=gen)
+    fill = absent & (((mode >= .48) & (mode < .60) & (order < count)) |
+                     ((mode >= .60) & (mode < .65)))
+    ranges[drop] = 1.
+    flags[drop] = 0.
+    flags[fill] = 1.
+    return inputs
+
+
 def pretrain(model, data, seed, epochs=80, lr=.002):
     import torch
     from torch.nn.functional import mse_loss
-    x,y = data[:,:40],data[:,40:]
+    x,y = data[:,:-2],data[:,-2:]
     net=model.policy
     params=list(net.mlp_extractor.policy_net.parameters())+list(net.action_net.parameters())
     opt = torch.optim.Adam(params,lr=lr)
@@ -149,7 +185,8 @@ def pretrain(model, data, seed, epochs=80, lr=.002):
         losses=[]
         for idx in torch.randperm(len(x), generator=gen).split(512):
             inputs=x[idx].clone()
-            inputs[:,38:]+=torch.randn((len(idx),2),generator=gen)*.15
+            inputs[:,38:40]+=torch.randn((len(idx),2),generator=gen)*.15
+            corrupt_sectors(inputs, gen)
             prediction=net.action_net(net.mlp_extractor.forward_actor(inputs))
             loss=mse_loss(prediction,y[idx])
             opt.zero_grad()
@@ -185,7 +222,21 @@ def run(args):
     write_json(output/"examples.json",report)
     write_json(output/"train-layouts.json",bank+augmented)
     write_json(output/"validation-layouts.json",val+extra_val)
-    with simulator(bank[:64],seed,args.device,training=True) as env:
+    rollout_bank = bank[:64]
+    if getattr(args, "qingyun", False):
+        # Mix four close-start training cases with a deterministic sample from
+        # the wider training distribution. Never use validation/test layouts.
+        from uav_isaac import PLATFORM
+        from uav_isaac.geometry import PlanarGeometry
+        geo = PlanarGeometry(augmented, device=args.device)
+        _, minimum = geo.observe(geo.start, torch.zeros_like(geo.start))
+        near = [r for r, gap in zip(augmented, minimum.tolist()) if gap <= PLATFORM.STOP]
+        rest = [r for r in augmented if r not in near]
+        rollout_bank = bank[:48] + near + rest[::8][:16-len(near)]
+        if len(rollout_bank) != 64:
+            raise RuntimeError("Unexpected coverage curriculum")
+        write_json(output/"rollout-layouts.json",rollout_bank)
+    with simulator(rollout_bank,seed,args.device,training=True) as env:
         wrapped=Sb3VecEnvWrapper(env)
         # The anchor is a separate supervised update after each PPO train call.
         # Keep it outside the saved SB3 objects. Test inference is stock PPO.
@@ -199,8 +250,8 @@ def run(args):
                 losses=[]
                 for _ in range(16):
                     sample=data[torch.randint(len(data),(512,),generator=generator)]
-                    pred=self.policy.action_net(self.policy.mlp_extractor.forward_actor(sample[:,:40]))
-                    loss=torch.nn.functional.mse_loss(pred,sample[:,40:])
+                    pred=self.policy.action_net(self.policy.mlp_extractor.forward_actor(corrupt_sectors(sample[:,:-2].clone(), generator)))
+                    loss=torch.nn.functional.mse_loss(pred,sample[:,-2:])
                     anchor_opt.zero_grad()
                     loss.backward()
                     torch.nn.utils.clip_grad_norm_(actor_weights,1.)

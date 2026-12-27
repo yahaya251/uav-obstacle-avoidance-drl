@@ -31,8 +31,8 @@ def ordered_layouts(make_layout, schedule=SCHEDULE):
     return tuple(slots)
 
 
-def check_left_right(origins):
-    for left, right in PAIRS:
+def check_left_right(origins, active_pairs=PAIRS):
+    for left, right in active_pairs:
         x, y, z = origins[left]
         a, b, c = origins[right]
         if not (a - x > 12.0 and abs(y - b) < 1e-4 and abs(z - c) < 1e-4):

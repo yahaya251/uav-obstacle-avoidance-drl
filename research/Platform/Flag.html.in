@@ -1,0 +1,62 @@
+<section class="card" id="experiment">
+<style>
+#experiment .intro{max-width:96ch;line-height:1.55;margin:7px 0 12px}
+#experiment .flaggrid{display:grid;grid-template-columns:1.08fr 1fr 1fr;gap:10px;margin:12px 0}
+#experiment .flaggrid div{padding:13px;border:1px solid var(--line);background:#0e2029;border-radius:8px}
+#experiment .flaggrid strong{display:block;font-size:19px;font-weight:620;margin:5px 0;color:var(--mint);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#experiment .flaggrid div:nth-child(2) strong{color:var(--gold)}
+#experiment .flaggrid div:nth-child(3) strong{color:#d9e4ff}
+#experiment #probeSector{max-width:100%;margin-left:6px}
+#experiment #probeJump{background:#183936;color:#cff4e8}
+#experiment small{line-height:1.45}
+@media(max-width:760px){#experiment .flaggrid{grid-template-columns:1fr}}
+</style>
+<div class="row"><h2>Would one flag change the request?</h2>
+<button type="button" id="probeJump">Show decision 43</button></div>
+<p class="sub intro">Run 1 · Single post · PPO · 4.204 s. At this decision, 23 sector ranges equal 1. Pick one and change its flag alone. The other 75 inputs stay fixed. Both networks are evaluated on this same recorded state.</p>
+<label for="probeSector">Test direction</label> <select id="probeSector"></select>
+<div class="flaggrid" aria-live="polite">
+<div><small id="probeActual"></small><strong id="probeOriginal"></strong><small>Recorded PPO request</small></div>
+<div><small id="probeImagined"></small><strong id="probeAlternate"></strong><small id="probeDelta"></small></div>
+<div><small>Prior PPO · 40 inputs</small><strong id="probePrior"></strong><small>Unchanged for all 23 flag tests</small></div>
+</div>
+<p class="help" id="probeDetail"></p>
+</section>
+<script>
+(function(){
+ const example=__EXAMPLE__;
+ const get=id=>document.getElementById(id);
+ const menu=get('probeSector'),jump=get('probeJump');
+ const vec=v=>'('+v.map(x=>x.toFixed(5)).join(', ')+')';
+ for(const item of example.changed){
+    const i=item.sector,flag=example.obs[40+i];
+    menu.add(new Option(i*10+'°   ·   '+(flag?'Capped → missing':'Missing → capped'),String(i)));
+ }
+ function test(){
+    const i=Number(menu.value),flag=example.obs[40+i],r=example.changed.find(x=>x.sector===i);
+    get('probeActual').textContent='Recorded · (1, '+flag+')';
+    get('probeImagined').textContent='Hypothetical · (1, '+(1-flag)+')';
+    get('probeOriginal').textContent=vec(example.raw);
+    get('probeAlternate').textContent=vec(r.raw);
+    get('probeDelta').textContent='Request change ‖Δu‖ = '+r.delta.toFixed(5);
+    get('probePrior').textContent=vec(example.prior);
+    get('probeDetail').textContent='East and north components before limiting, on a 1 m/s scale. The logged feedforward was '+vec(example.feedforward)+' m/s. The hypothetical request was never sent to PX4. It cannot predict the next position or arrival.';
+ }
+ function link(){
+    test();
+    const anchor='track=gazebo&layout='+example.layout+'&method=PPO&time='+example.time_s+'&sector='+menu.value;
+    if(location.hash.slice(1)===anchor)openRoute();
+    else location.hash=anchor;
+ }
+ menu.value='13';test();
+ menu.onchange=link;
+ jump.onclick=()=>{link();get('sectorView').scrollIntoView({block:'start'})};
+ window.addEventListener('load',()=>{
+   const params=new URLSearchParams(location.hash.slice(1));
+   if(params.get('layout')===example.layout&&Number(params.get('time'))===example.time_s&&params.get('track')==='gazebo'&&params.get('method')==='PPO'){
+      const n=params.get('sector');
+      if(example.changed.some(e=>String(e.sector)===n)){menu.value=n;test()}
+   }
+ });
+})();
+</script>

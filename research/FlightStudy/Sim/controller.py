@@ -17,8 +17,14 @@ def actor():
     if data["source_sha256"]!=m["model_sha256"] or data["seed"]!=m["seed"]:
         raise ValueError("Wrong checkpoint")
     net=[(np.asarray(l["weight"]),np.asarray(l["bias"])) for l in data["layers"]]
-    if [a.shape for a,_ in net]!=[(128,40),(128,128),(2,128)]:
-        raise RuntimeError("Actor must be 40-128-128-2")
+    width=data.get("input_width",40)
+    if width not in (40,76) or width!=m.get("input_width",40):
+        raise ValueError("Unknown or inconsistent observation schema")
+    spec=((128,width,"tanh"),(128,128,"tanh"),(2,128,"clip"))
+    for (a,b),layer,(rows,cols,act) in zip(net,data["layers"],spec,strict=True):
+        if (a.shape!=(rows,cols) or b.shape!=(rows,) or layer["activation"]!=act
+                or not np.isfinite(a).all() or not np.isfinite(b).all()):
+            raise RuntimeError("Actor layer mismatch")
     return net
 
 
@@ -27,9 +33,12 @@ def action(method,obs):
         return frozen.action("PPO",obs)
     if method=="APF":
         return frozen.action("APF",obs)
-    if method!="PPO" or len(obs)!=40 or not all(map(math.isfinite,obs)):
+    if method!="PPO" or len(obs) not in (40,76) or not all(map(math.isfinite,obs)):
         raise ValueError("Invalid actor input")
-    z=np.asarray(obs)
+    width=actor()[0][0].shape[1]
+    if len(obs)<width:
+        raise ValueError("Missing return support for selected policy")
+    z=np.asarray(obs[:width])
     for i,(w,b) in enumerate(actor()):
         z=np.einsum("ij,j->i",w,z)+b
         if i<2: np.tanh(z,out=z)

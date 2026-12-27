@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "uav-obstacle-avoidance-drl"
-version = "0.4.0"
-description = "Qingyun-2 UAV navigation with modeled Mid-360 returns, Isaac Lab and Gazebo PX4 SITL"
+version = "0.5.0"
+description = "Qingyun-2 coverage-aware PPO with Mid-360 returns, Isaac Lab and Gazebo PX4 SITL"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = []

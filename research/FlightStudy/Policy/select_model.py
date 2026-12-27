@@ -15,8 +15,11 @@ def check_platform(folder, m):
         raise ValueError("Different airframe, sensor or training implementation")
     example=json.loads((folder/"examples.json").read_bytes())
     blocked=sorted(k for k,v in example.items() if v==0)
-    if (len(example)!=300 or sum(example.values())!=48514 or blocked!=sorted(m["blocked_starts"])
-            or blocked!=[f"u_stress-{i}" for i in (20011,20045,20090,20099)]):
+    train=json.loads((folder/"train-layouts.json").read_bytes())
+    rollout=json.loads((folder/"rollout-layouts.json").read_bytes())
+    if (len(example)!=300 or set(example)!={r["id"] for r in train} or sum(example.values())!=m["examples"]
+            or blocked or m["blocked_starts"] or m["input_width"]!=76 or min(example.values())<=0
+            or len(rollout)!=64 or len({r["id"] for r in rollout})!=64 or any(r not in train for r in rollout)):
         raise ValueError("Changed supervision population")
     rows=json.loads((folder/"validation-layouts.json").read_bytes())
     if len(rows)!=60 or len({row["id"] for row in rows})!=60:
@@ -36,8 +39,8 @@ def validate(base,qingyun=False):
         f=folder/"training.json"
         m=json.loads(f.read_bytes())
         if not (m["status"]=="completed" and m["seed"]==seed and m["rl_steps"]==303104 and
-                m["teacher_routes"]==(296 if qingyun else 300) and not m["control"] and
-                m["examples"]==(48514 if qingyun else 49451) and
+                m["teacher_routes"]==300 and not m["control"] and
+                m["examples"]==(49461 if qingyun else 49451) and
                 m.get("base_trainer_sha256",m["source"])==sha(LAB/"escape_train.py") and
                 m["protocol"]==sha(LAB/"escape_protocol.py")):
             raise ValueError(f"Training receipt mismatch in {folder}")
@@ -60,8 +63,12 @@ def select(base,qingyun=False):
     with zipfile.ZipFile(src) as z:
         state=torch.load(io.BytesIO(z.read("policy.pth")),map_location="cpu",weights_only=True)
     layers=[]
-    obs=torch.rand((256,40),generator=torch.Generator().manual_seed(3260))
-    obs[:,36:]=2.*obs[:,36:]-1.
+    width=76 if qingyun else 40
+    obs=torch.rand((256,width),generator=torch.Generator().manual_seed(3260))
+    obs[:,36:40]=2.*obs[:,36:40]-1.
+    if qingyun:
+        obs[:,40:]=(obs[:,40:]>.25).float()
+        obs[:,:36].masked_fill_(obs[:,40:]==0.,1.)
     y=obs.clone()
     for name,activation in (("mlp_extractor.policy_net.0","tanh"),("mlp_extractor.policy_net.2","tanh"),("action_net","clip")):
         w,b=state[name+".weight"],state[name+".bias"]
@@ -69,12 +76,13 @@ def select(base,qingyun=False):
         y=torch.nn.functional.linear(y,w,b)
         y=y.tanh() if activation=="tanh" else y.clamp(-1.,1.)
     data=dict(seed=seed,source_sha256=sha(src),layers=layers)
+    if qingyun:data.update(input_width=76)
     out=base/"actor_v2.json"
     out.write_text(json.dumps(data,separators=(",",":"),allow_nan=False),encoding="ascii")
     meta=dict(seed=seed,model_sha256=sha(src),actor_sha256=sha(out),scores=scores,
               trainer_adapter_sha256=sha(HERE/"train.py"),protocol_sha256=sha(HERE.parent/"Protocol.json"),
               selection="Validation only. Max arrivals, max U arrivals, min steps, min seed")
-    if qingyun:meta["platform_sha256"]=sha(HERE.parents[1]/"Platform/qingyun2.json")
+    if qingyun:meta.update(input_width=76,platform_sha256=sha(HERE.parents[1]/"Platform/qingyun2.json"))
     w=base/"winner.json"
     w.write_text(json.dumps(meta,indent=2),encoding="ascii")
     sys.path[:0]=[str(HERE.parent/"Sim"),str(HERE.parents[1]/"CrossSim/Policy")]

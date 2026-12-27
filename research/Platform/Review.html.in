@@ -43,7 +43,7 @@ aside{padding:15px 16px}.kpi{padding:13px 0;border-bottom:1px solid var(--line)}
 .kpi b{font-size:14px}.kpi .row{gap:4px}.kpi button{padding:4px 7px;min-height:26px;font-size:11px}
 .metrics{display:flex;gap:5px;justify-content:space-between;color:var(--muted);margin-top:6px;font-size:12px}
 .metrics strong{display:block;font-size:15px;color:var(--fg);font-weight:550}
-#scanInfo{margin-top:15px}
+#scanInfo{margin-top:15px;min-width:0}
 .scanBox{height:190px}#radar{max-width:275px;margin:auto}
 #scanNote{min-height:34px}
 .dot{display:inline-block;vertical-align:1px;width:9px;height:9px;border-radius:50%;margin-right:7px;background:currentColor}
@@ -54,9 +54,28 @@ th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right}
 th{font-size:12px;color:var(--muted);font-weight:500}
 td:first-child,th:first-child{text-align:left}td:nth-child(2),th:nth-child(2){text-align:left}
 .scroll{overflow:auto}.tag{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted)}
+.sectorView{border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:10px 0 20px}
+#evidence{display:grid;grid-template-columns:repeat(18,minmax(0,1fr));gap:5px;margin:14px 0 11px}
+#evidence button{font-size:12px;border-radius:4px;line-height:1.5;padding:3px 0;min-height:45px;font-variant-numeric:tabular-nums}
+#evidence button>span{display:block;font-size:10px;opacity:.84}
+#evidence button[data-kind=unknown]{color:#d1d9e2;background:#273441}
+#evidence button[data-kind=cap]{color:#ffda94;background:#382d1e}
+#evidence button[data-kind=measured]{color:#98efda;background:#103731}
+#evidence button[data-kind=alarm]{color:#ff9786;background:#4a1b16}
+#evidence button[aria-pressed=true]{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg)}
+#encoding{min-height:25px;font-variant-numeric:tabular-nums}
+#jump{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#jump button{font-size:12px;min-height:30px;padding:5px 9px}
+@media(max-width:900px){#evidence{grid-template-columns:repeat(9,minmax(0,1fr))}}
+@media(max-width:580px){#evidence{grid-template-columns:repeat(6,minmax(0,1fr))}.row #jump{width:100%}}
 .help{margin-top:14px;font-size:13px;color:var(--muted);max-width:1050px}
-#routeTitle{font-size:17px}#cycle{white-space:nowrap;font-size:13px}
-@media(max-width:980px){.grid{grid-template-columns:1fr}.canvasbox{min-height:520px}aside{display:grid;grid-template-columns:1fr 1fr;gap:14px}#scanInfo{margin:0}.right{margin-left:0}#drag{display:none}}
+#routeTitle{font-size:17px}
+#labset[hidden]{display:none}#labset{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+#labset small{margin-right:2px}#labset select{max-width:100%}
+#labset button{min-height:34px;padding-block:6px}
+.receipt{margin-top:8px;font-size:12px;color:#9db7c9}.receipt strong{color:#e0f4fa}
+#cycle{white-space:nowrap;font-size:13px}
+@media(max-width:980px){.grid{grid-template-columns:1fr}.canvasbox{min-height:520px}aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#scanInfo{margin:0}.right{margin-left:0}#drag{display:none}}
 @media(max-width:600px){main{padding:14px 10px}h1{font-size:24px}.grid{gap:10px}.canvasbox{min-height:425px}.bar,.controls{padding:10px}aside{display:block;padding:14px}#scanInfo{margin-top:15px}#world{min-width:0}button{font-size:13px;padding:6px 9px}#cycle{margin-right:10px}.help{font-size:12px}nav button{flex:1 1 25%;min-width:0;padding-inline:4px}nav select{max-width:100%;flex:1 1 40%;min-width:0}td,th{padding:9px 5px;font-size:12px;white-space:nowrap}}
 </style></head>
 <body><main>
@@ -64,6 +83,10 @@ td:first-child,th:first-child{text-align:left}td:nth-child(2),th:nth-child(2){te
 <div class="pill">Recorded simulation &nbsp; / &nbsp; No vehicle connection</div></header>
 <nav id="scenes" aria-label="Layout"><select id="track" class="right" aria-label="Simulation track"><option value="gazebo">Gazebo + PX4 SITL</option><option value="isaac">Isaac Lab</option></select>
 <select id="pair" aria-label="Controllers"><option value="PPO">APF + retrained PPO</option><option value="PPO-frozen">APF + prior PPO</option><option value="all">All three controllers</option></select></nav>
+<section id="labset" hidden>
+<label for="layoutBank" class="sub">106 Isaac Lab layouts</label><select id="layoutBank" aria-label="Isaac Lab layout"></select>
+<small>Previously timed out</small><button data-case="91000">91000</button><button data-case="91005">91005</button><button data-case="91020">91020</button>
+<label><input id="regress" type="checkbox"> Loop these three</label></section>
 <div class="grid">
 <section class="map">
 <div class="bar"><h2 id="routeTitle"></h2><span id="engine" class="sub"></span></div>
@@ -81,19 +104,31 @@ td:first-child,th:first-child{text-align:left}td:nth-child(2),th:nth-child(2){te
 <div class="scanBox"><canvas id="radar" aria-label="LiDAR sectors or normalized progress"></canvas></div>
 <p id="scanNote" class="sub"></p></div></aside></div>
 <div class="key"><span><i class="dot" style="color:#bbef9b"></i>Goal within 0.35 m</span><span><i class="dot" style="color:#d69a58"></i>Obstacle</span><span>Markers show position only. Tracks were flown separately.</span></div>
+<section id="sectorView" class="sectorView"><div class="row"><h2>What the policy sees</h2>
+<div id="jump"><span id="exposure" class="sub"></span><button id="previousSample">Previous sample</button><button id="nextSample">Next sample</button></div></div>
+<div id="evidence" aria-label="36 LiDAR sectors in ENU"></div><p id="encoding"></p>
+<p class="help">Select a sector to see its input. Angles run counterclockwise from east. Grey means no return in the height band. Gold means at least 6 m. Both have a normalized range of 1. The 76-input actor also reads the return flag. The 40-input actor reads the range alone. All three controllers share the motion limits. Displayed values are approximate.</p></section>
 <section class="card"><div class="row"><h2>All recorded outcomes</h2><span class="sub" id="selection"></span></div>
 <div class="scroll"><table><thead><tr><th>Environment</th><th>Controller</th><th>Arrivals</th><th>Timeouts</th><th>Collisions</th><th>Closed loop verified</th></tr></thead><tbody id="results"></tbody></table></div>
 <p class="help" id="provenance"></p>
-<p class="help">A navigation timeout remains a failure even if the flight stack was healthy. The six paired routes are demonstrations. The 60 standard layouts and 40 varied concave layouts are reported separately. All comparisons use the same 40 input values. Data come from simulation only.</p>
+<p class="help">A navigation timeout remains a failure even if the flight stack was healthy. The six paired routes are demonstrations. The 60 standard layouts and 40 varied concave layouts are reported separately. All controllers share the same projected scans and clearance rules. The new PPO reads 36 return flags in addition to the prior 40 values. A flag of 0 indicates an unobserved sector. A flag of 1 indicates a return, including at the 6 m cap. Data come from simulation only.</p>
 <p class="help">Gazebo uses a rigid-body proxy, simulated battery, bounded-world ray intersections and ROS 2 / PX4 feedback. Isaac Lab uses fixed-height kinematics. The 2.245 kg nominal mass, approximate mount translation, actuator response and beam pattern require independent calibration. No measured hardware performance is implied.</p></section>
 </main><script>
 'use strict';
 const D=__DATA__;
 const air=__AIR__;
 const $=s=>document.getElementById(s);
+const scenes=D.layouts.concat(D.isaac.other_layouts);
+const other=D.isaac.cases.filter(r=>r.split!=='paired');
+const extraByLayout=new Map();
+other.forEach((row,i)=>{
+ if(!extraByLayout.has(row.layout))extraByLayout.set(row.layout,[]);
+ extraByLayout.get(row.layout).push({...row,nav_s:row.steps/10,
+   trace:D.isaac.paths_mm[i].map((p,j)=>[j/10,p[0]/1000,p[1]/1000,1.5])})
+});
 const names=['Open','Single post','Corridor','Staggered','Recess A','Recess B'];
 const colors={'APF':'#ffa493','PPO':'#64ead0','PPO-frozen':'#88b5ff'};
-const labels={'APF':'APF','PPO':'PPO · retrained','PPO-frozen':'PPO · prior'};
+const labels={'APF':'APF','PPO':'PPO · 76D','PPO-frozen':'PPO · prior 40D'};
 const statusLabel={success:'Arrived',timeout:'Timeout',collision:'Collision'};
 const methods=['PPO','APF','PPO-frozen'], pi=Math.PI;
 let index=0, stamp=0, duration=0, az=-.2, pitch=.97, zoom=1, paused=false, tracks=[], focus='PPO', hold=0;
@@ -116,7 +151,7 @@ function drawing(el){
  return {c,w,h,poly,line,txt};
 }
 function draw(){
- const {c,w,h,poly,line,txt}=drawing($('world')),layout=D.layouts[index],cos=Math.cos(az),sin=Math.sin(az),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const {c,w,h,poly,line,txt}=drawing($('world')),layout=scenes[index],cos=Math.cos(az),sin=Math.sin(az),cp=Math.cos(pitch),sp=Math.sin(pitch);
  const scale=zoom*Math.min((w-32)/(12*(Math.abs(cos)+Math.abs(sin))+.9),(h-92)/(12*(Math.abs(cos)+Math.abs(sin))*sp+2.5*cp+.2));
  const project=(x,y,z=0)=>[w*.5+(x*cos-y*sin)*scale,h*.49-((x*sin+y*cos)*sp+(z-1.1)*cp)*scale];
  const ring=(x,y,z,r)=>Array.from({length:48},(_,i)=>project(x+r*Math.cos(i*pi/24),y+r*Math.sin(i*pi/24),z));
@@ -181,6 +216,37 @@ function draw(){
  txt('1 m',[x0+scale/2,y0-11],'#afc2cf');
  $('clock').textContent=fmt(stamp);$('scrub').value=stamp;drawSensor()
 }
+let selectedBin=0, renderedSample=null;
+const regression=[91000,91005,91020].map(seed=>scenes.findIndex(s=>s.layout_seed===seed));
+const cells=Array.from({length:36},(_,j)=>{
+ const b=document.createElement('button');b.type='button';
+ b.onclick=()=>{selectedBin=j;renderedSample=null;pause(true);drawSensor()};
+ $('evidence').append(b);return b
+});
+function showEncoding(hit,r){
+ if(hit===renderedSample)return;
+ renderedSample=hit;
+ $('exposure').textContent=labels[r.method]+' · '+fmt(hit[0]);
+ const last=r.scans_cm.length-1,i=r.scans_cm.indexOf(hit);
+ $('previousSample').disabled=i<=0;$('nextSample').disabled=i===last;
+ cells.forEach((b,k)=>{
+   let x=hit[k+1],kind=x<0?'unknown':x===0?'alarm':x===600?'cap':'measured';
+   b.dataset.kind=kind;b.setAttribute('aria-pressed',k===selectedBin);
+   b.innerHTML='<span>'+k*10+'°</span>'+(x<0?'—':x===600?'≥6':(x/100).toFixed(2));
+   b.title='Sector '+k+' · '+kind;
+ });
+ const v=hit[selectedBin+1],m=v<0?0:1,clip=v<0?1:v/600;
+ const desc=v<0?'No usable return':v===0?'Near alarm':v===600?'Return at or beyond 6 m':'Return at about '+(v/100).toFixed(2)+' m';
+ $('encoding').textContent=selectedBin*10+'°  ·  '+desc+'  ·  Range '+(v>0&&v<600?'≈ ':'')+clip.toFixed(3)+'  ·  Flag '+m+'  ·  '+(v<0?'Unknown clearance':v===0?'Hold position':'Return present');
+}
+function stepSample(delta){
+ const r=tracks.find(v=>v.method===focus)||tracks[0];
+ if(!r.scans_cm)return;
+ const idx=r.scans_cm.findLastIndex(t=>t[0]<=stamp);
+ stamp=r.scans_cm[clamp(idx+delta,0,r.scans_cm.length-1)][0];pause(true);draw()
+}
+$('previousSample').onclick=()=>stepSample(-1);
+$('nextSample').onclick=()=>stepSample(1);
 function drawSensor(){
  const {c,w,h,poly,line,txt}=drawing($('radar'));
  const r=tracks.find(v=>v.method===focus)||tracks[0];
@@ -188,36 +254,45 @@ function drawSensor(){
   let point=(t,v)=>[28+t/duration*(w-42),h-26-v/13*(h-45)];
   for(let d of [0,3,6,9,12]){line(point(0,d),point(duration,d),'#354d5f');txt(d+'',[12,point(0,d)[1]],'#97b3c6',11)}
   for(let v of tracks){
-    poly(v.trace.map(t=>point(t[0],Math.hypot(t[1]-D.layouts[index].goal[0],t[2]-D.layouts[index].goal[1]))),null,colors[v.method],2,false)
+    poly(v.trace.map(t=>point(t[0],Math.hypot(t[1]-scenes[index].goal[0],t[2]-scenes[index].goal[1]))),null,colors[v.method],2,false)
   }
   line(point(stamp,0),point(stamp,12),'#dce7ef',1);
   txt('0 s',[28,h-11],'#b8c9d4');txt(fmt(duration),[w-10,h-11],'#b8c9d4',11,'right');
-  $('scanTime').textContent='metres';$('scanNote').textContent='Horizontal distance to goal over time. This track uses fixed-height kinematics.';return
+  $('scanTime').textContent='metres';$('scanNote').textContent='Goal distance over navigation time. Retreat ticks count short outward steps at the clearance margin. Each tick is 0.1 s.';return
  }
  const hit=r.scans_cm.filter(t=>t[0]<=stamp).at(-1);
- if(!hit){$('scanTime').textContent='';$('scanNote').textContent='Waiting for the first navigation exposure.';return}
+ if(!hit){$('sectorView').hidden=true;$('scanTime').textContent='';$('scanNote').textContent='Waiting for the first navigation exposure.';return}
+ $('sectorView').hidden=false;showEncoding(hit,r);
  const cx=w/2,cy=h/2,R=Math.min(w/2-15,h/2-18);
+ // A hidden or resizing grid cell can temporarily report zero width.
+ if(R<=0)return;
  const dot=(a,d)=>[cx+Math.cos(a)*d*R,cy-Math.sin(a)*d*R];
  for(let d of [1/3,2/3,1]){c.strokeStyle='#435967';c.beginPath();c.arc(cx,cy,d*R,0,2*pi);c.stroke()}
  for(let i=0;i<36;i++){
    let v=hit[i+1],a=i*pi/18;
    if(v===-1){poly([[cx,cy],dot(a-.078,1),dot(a+.078,1)],'#8e9aa832');continue}
    let end=Math.max(v/600,.025);
-   line(dot(a,.03),dot(a,end),v===0?'#ff664f':colors[r.method]+'96',1.35);
-   let p=dot(a,end);c.fillStyle=v===0?'#ff664f':colors[r.method];c.beginPath();c.arc(...p,2,0,pi*2);c.fill()
+   line(dot(a,.03),dot(a,end),v===0?'#ff664f':v===600?'#f3c87c':colors[r.method]+'96',1.35);
+   let p=dot(a,end);c.fillStyle=v===0?'#ff664f':v===600?'#f3c87c':colors[r.method];c.beginPath();c.arc(...p,2,0,pi*2);c.fill()
  }
  for(let [i,name] of ['E','N','W','S'].entries())txt(name,dot(i*pi/2,1.15),'#afc6d3',10);
  $('scanTime').textContent=fmt(hit[0]);
+ const cap=hit.slice(1).filter(v=>v===600).length;
  const n=hit.slice(1).filter(v=>v<0).length;
- $('scanNote').textContent=labels[r.method]+' · '+n+'/36 sectors without returns (grey). 6 m cap. Every third decision shown. Unknown sectors may hide obstacles.'
+ $('scanNote').textContent=labels[r.method]+' · '+n+' missing (grey, flag 0) · '+cap+' at or beyond 6 m (gold, flag 1). Every third decision plus the endpoint. Display values use centimetre precision.'
 }
 function choose(k){
- index=k;stamp=0;hold=0;const scene=D.layouts[index], kind=$('track').value;
+ const kind=$('track').value;
+ if(!Number.isInteger(k)||k<0||k>=scenes.length||(kind!=='isaac'&&k>=6))k=1;
+ index=k;stamp=0;hold=0;renderedSample=null;const scene=scenes[index];
+ $('sectorView').hidden=kind==='isaac';
+ if(kind!=='isaac'||!regression.includes(k))$('regress').checked=false;
+ $('labset').hidden=kind!=='isaac';$('layoutBank').value=String(k);
  const pair=$('pair').value;
- tracks=(kind==='isaac'?D.isaac.paired:kind==='repeat'?D.replication.gazebo.cases:D.gazebo.cases).filter(r=>r.layout===scene.id&&(r.method==='APF'||pair==='all'||r.method===pair)).sort((a,b)=>methods.indexOf(a.method)-methods.indexOf(b.method));
+ tracks=(kind==='isaac'?(k<6?D.isaac.paired:extraByLayout.get(scene.id)):kind==='repeat'?D.replication.gazebo.cases:D.gazebo.cases).filter(r=>r.layout===scene.id&&(r.method==='APF'||pair==='all'||r.method===pair)).sort((a,b)=>methods.indexOf(a.method)-methods.indexOf(b.method));
  if(!tracks.some(v=>v.method===focus))focus=tracks[0].method;
  duration=Math.max(...tracks.map(r=>r.nav_s));$('scrub').max=duration;
- $('routeTitle').textContent=names[k]+'  /  '+scene.layout_seed;
+ $('routeTitle').textContent=(names[k]||(k<66?'Standard · ':'Varied · ')+scene.family.replaceAll('_',' '))+'  /  '+scene.layout_seed;
  $('engine').textContent=kind==='isaac'?'Isaac Lab · fixed height':'Gazebo · ROS 2 · PX4 SITL'+(D.replication?(kind==='repeat'?' · Run 2':' · Run 1'):'');
  $('scanTitle').textContent=kind==='isaac'?'Distance to goal':'Projected returns';
  let box=$('flights');box.replaceChildren();
@@ -225,6 +300,11 @@ function choose(k){
   let card=document.createElement('div');card.className='kpi';
   const c=colors[r.method];
   card.innerHTML='<div class="row"><b style="color:'+c+'"><i class="dot"></i>'+labels[r.method]+'</b><span style="color:'+(r.outcome==='success'?'#bbef9b':'#ffcf7c')+'">'+statusLabel[r.outcome]+'</span></div><div class="metrics"><span>End time<strong>'+fmt(r.nav_s)+'</strong></span><span>Path<strong>'+r.path_m.toFixed(2)+' m</strong></span><span>Gap now<strong id="progress-'+r.method+'"></strong></span></div>';
+  const info=document.createElement('div');info.className='receipt';
+  info.innerHTML='Retreat ticks <strong>'+r.retreat_steps+'</strong> &nbsp;·&nbsp; Hold ticks <strong>'+r.guard_steps+'</strong>';
+  if(r.exit_s!=null) info.innerHTML+='<br>Exit '+r.exit_s.toFixed(2)+' s'+(r.post_exit_s!=null?' &nbsp;·&nbsp; To goal '+r.post_exit_s.toFixed(2)+' s':' &nbsp;·&nbsp; Goal unreached');
+  info.title=r.missing_sectors+' missing sector samples, '+r.capped_returns+' valid samples at the cap over the full flight.';
+  card.appendChild(info);
   if(kind!=='isaac'){
    const b=document.createElement('button');b.textContent='Inspect LiDAR';b.style.marginTop='9px';b.setAttribute('aria-pressed',focus===r.method);
    b.onclick=()=>{focus=r.method;document.querySelectorAll('.kpi button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawSensor()};card.appendChild(b)
@@ -245,6 +325,14 @@ if(D.replication){
  $('track').options[0].textContent='Gazebo + PX4 · Run 1';
  $('track').add(new Option('Gazebo + PX4 · Run 2','repeat'),1);
 }
+scenes.forEach((row,i)=>{
+ const group=i<6?'Paired':i<66?'Standard':'Varied';
+ $('layoutBank').add(new Option(group+' · '+row.id.replaceAll('_',' '),i))
+});
+$('layoutBank').onchange=e=>choose(+e.target.value);
+$('regress').onchange=()=>{if($('regress').checked){$('loop').checked=true;choose(regression[0]);pause(false)}};
+$('loop').onchange=()=>{if(!$('loop').checked)$('regress').checked=false};
+document.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>{choose(scenes.findIndex(s=>s.layout_seed===+b.dataset.case));pause(false)});
 $('track').onchange=$('pair').onchange=()=>choose(index);
 $('pause').onclick=()=>pause(!paused);$('again').onclick=()=>{choose(index);pause(false)};
 $('scrub').oninput=e=>{stamp=+e.target.value;pause(true);draw()};
@@ -255,10 +343,10 @@ $('world').onpointerup=$('world').onpointercancel=()=>drag=null;
 $('world').onpointermove=e=>{if(!drag)return;az+=(e.clientX-drag[0])*.007;pitch=clamp(pitch+(e.clientY-drag[1])*.006,.28,pi/2);drag=[e.clientX,e.clientY];draw()};
 $('world').onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.65,3.8);draw()};
 $('selection').textContent='Selected on validation · Seed '+D.selection.seed+' · '+D.selection.scores[0].successes+'/60 arrivals';
-$('provenance').textContent='Run IDs · '+Object.values(D.runs).join('  /  ')+'. Distances are in metres. Samples use navigation time and exclude recovery. The same APF track is reused for both comparisons.';
+$('provenance').textContent='Run IDs · '+Object.values(D.runs).join('  /  ')+'. Distances are in metres. Samples use navigation time and exclude landing. The same APF track is reused for both comparisons.';
 const flights=D.replication?[['Gazebo · Run 1',D.gazebo.counts],['Gazebo · Run 2',D.replication.gazebo.counts]]:[['Gazebo · paired',D.gazebo.counts]];
 if(D.replication){
- $('provenance').textContent='Run 1 · '+Object.values(D.runs).join('  /  ')+'. Run 2 · '+Object.values(D.replication.runs).join('  /  ')+'. Isaac Lab returned matching episode summaries and paired paths on both runs. Its rows appear once. Each Gazebo run has a separate set of 18 flights. Times start at navigation and exclude recovery.';
+ $('provenance').textContent='Run 1 · '+Object.values(D.runs).join('  /  ')+'. Run 2 · '+Object.values(D.replication.runs).join('  /  ')+'. Isaac Lab returned matching episode summaries and displayed paths on both runs. Its rows appear once. Each Gazebo run has a separate set of 18 flights. Times start at navigation and exclude landing.';
 }
 for(let [environment,rows] of [...flights,...['paired','standard','varied'].map(s=>['Isaac · '+s,Object.fromEntries(methods.map(m=>[m,D.isaac.counts[m][s]]))])]){
  for(let m of methods){
@@ -274,7 +362,14 @@ function animate(t){
  const dt=clamp((t-previous)/1000,0,.1);previous=t;
  if(!paused&&!document.hidden){
   stamp=Math.min(stamp+dt*Number($('speed').value),duration);
-  if(stamp>=duration){hold+=dt;if(hold>=1.8){choose($('loop').checked?(index+1)%6:index);hold=0}}
+  if(stamp>=duration){
+     hold+=dt;
+     if(hold>=1.8){
+       let next=(index+1)%($('track').value==='isaac'?scenes.length:6);
+       if($('regress').checked)next=regression[(regression.indexOf(index)+1)%regression.length];
+       choose($('loop').checked?next:index)
+     }
+   }
   draw()
  }
  requestAnimationFrame(animate)
@@ -282,13 +377,25 @@ function animate(t){
 function openRoute(){
  const params=new URLSearchParams(location.hash.slice(1));
  const key=params.get('layout'), track=params.get('track'), actor=params.get('method');
- const ix=D.layouts.findIndex(r=>r.id===key);
+ const ix=scenes.findIndex(r=>r.id===key);
  if(ix<0){choose(1);return}
  if(Array.from($('track').options).some(s=>s.value===track))$('track').value=track;
+ if(ix>=6)$('track').value='isaac';
  if(methods.includes(actor)){focus=actor;$('pair').value='all'}
- choose(ix);pause(false)
+ const bin=Number(params.get('sector'));
+ selectedBin=Number.isInteger(bin)&&bin>=0&&bin<36?bin:0;
+ choose(ix);
+ if(params.get('loop')==='regression'&&regression.includes(ix)){$('loop').checked=true;$('regress').checked=true}
+ const time=Number(params.get('time'));
+ if(params.has('time')&&Number.isFinite(time)&&time>=0&&time<=duration){
+  stamp=time;pause(true);draw();
+ }else pause(false)
 }
 window.addEventListener('resize',draw);
+if('ResizeObserver' in window){
+ const observer=new ResizeObserver(()=>{if(tracks.length)draw()});
+ for(const id of ['world','radar'])observer.observe($(id));
+}
 window.addEventListener('hashchange',openRoute);
 openRoute();requestAnimationFrame(animate);
 </script></body></html>

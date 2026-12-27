@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Qingyun-2 | Three-room comparison</title>
+<style>
+*{box-sizing:border-box}
+:root{--fg:#e6f1f6;--teal:#64ead0;--dim:#a3bac7;--line:#304755}
+body{margin:0;font:15px/1.45 'Segoe UI',Arial,sans-serif;color:var(--fg);background:#0a131b;font-variant-numeric:tabular-nums}
+main{max-width:1350px;padding:clamp(12px,2vw,30px);margin:auto}
+header,nav,.row,.actions,.keys{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}header{margin-bottom:14px}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,2.45vw,34px);font-weight:600;letter-spacing:-.7px}
+h2{font-size:19px;font-weight:600}small,footer,p{font-size:13px;color:var(--dim)}
+.tag{letter-spacing:2px;text-transform:uppercase;color:var(--teal);font-weight:700;font-size:11px}
+nav{padding-block:12px;border-block:1px solid var(--line);justify-content:space-between}
+button,select{padding:7px 13px;font:inherit;cursor:pointer;border-radius:5px;border:1px solid #3a5567;color:inherit;background:#142632}
+button:hover,select:hover{border-color:var(--teal)}button[aria-pressed=true]{color:#0a131b;background:var(--teal);border-color:var(--teal)}
+:focus-visible{outline:2px solid #ffce72;outline-offset:3px}
+#rooms{display:flex;gap:7px}input{accent-color:var(--teal)}
+#tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2vw,28px);padding-top:14px}
+section{min-width:0}.plot{margin-top:8px;background:#101f2b;border:1px solid var(--line)}
+canvas{width:100%;display:block;max-height:52vh;aspect-ratio:1.53}
+table{width:100%;font-size:14px;border-collapse:collapse;text-align:right}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line)}
+th{color:var(--dim);font-weight:400;font-size:13px}td:first-child,th:first-child{text-align:left}
+#time{width:100%;min-width:80px;flex:1;margin:0;cursor:pointer}
+.playbar{display:flex;align-items:center;gap:14px;margin-block:15px 12px}
+#clock{min-width:118px;text-align:right}#play{min-width:78px}
+footer{display:grid;gap:5px;padding-top:8px}.keys i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:50%;vertical-align:middle}
+@media(max-width:850px){#tracks{grid-template-columns:1fr}canvas{max-height:none}}
+@media(max-width:540px){table{font-size:12px}th{font-size:11px}button,select{font-size:14px}td,th{padding-inline:2px}.playbar{gap:6px}#clock{min-width:88px;font-size:12px}.row small{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body><main>
+<header><div><div class="tag">Qingyun-2 · Mid-360 · recorded simulation</div>
+<h1>Three starts near an obstacle</h1>
+<p>Both simulations use the same geometry. The navigation clock starts after takeoff in Gazebo.</p></div>
+<div class="keys"><span><i style="background:#ffcf7c"></i>Start</span><span><i style="background:#b0eb8e"></i>Goal ±0.35 m</span></div></header>
+<nav aria-label="Playback">
+<div class="actions"><span>Layout</span><div id="rooms"></div></div>
+<div class="actions"><label><input id="cycle" type="checkbox" checked> Cycle layouts</label>
+<select id="focus" aria-label="Policies"><option value="all">All controllers</option><option value="PPO">PPO · 76 inputs</option><option value="PPO-frozen">Prior PPO · 40 inputs</option><option value="APF">APF</option></select>
+<select id="speed" aria-label="Speed"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></div>
+</nav>
+<div id="tracks"></div>
+<div class="playbar"><button id="play">Pause</button><input type="range" id="time" min="0" max="24" step="0.01" value="0" aria-label="Navigation seconds"><output id="clock">0.0 / 24.0 s</output></div>
+<footer>
+<p>Points show the simulated vehicle centre. Both views use the same scale with a 1 m grid. Grey circles mark the posts. Markers stop at the last recorded position.</p>
+<p>The tables show final outcomes. A retreat is one control decision in the shared low-speed rule. A dash means the centre never crossed the exit plane. The 24 s timeout stays in the results.</p>
+<p>These nine additional Gazebo flights are separate from the six-route campaigns. The Isaac Lab tracks come from the 106-layout evaluation. Both are simulations.</p>
+</footer>
+</main>
+<script>
+"use strict";
+const D=__DATA__;
+const $=id=>document.getElementById(id);
+const keys=Object.keys(D.layouts), tracks=['isaac','gazebo'], methods=['PPO','PPO-frozen','APF'];
+const names=['PPO · 76','Prior · 40','APF'], colors=['#64ead0','#88b5ff','#ffa493'];
+const deep=new URLSearchParams(location.hash.slice(1));
+let index=Math.max(0,keys.indexOf(deep.get('layout'))), playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+let now=0,end=24,tPrev=performance.now(),layout,rows,extent;
+if(methods.includes(deep.get('method'))) $('focus').value=deep.get('method');
+function setup(){
+ keys.forEach((key,i)=>{
+  const b=document.createElement('button');b.textContent=key.split('-')[1];
+  b.onclick=()=>{index=i;reset()};$('rooms').append(b);
+ });
+ for(const kind of tracks){
+  const s=document.createElement('section'), kit=kind==='isaac';
+  const title=kit?'Isaac Lab':'Gazebo';
+  s.innerHTML='<div class="row"><h2>'+title+'</h2><small>'+(kit?'Fixed height · 10 Hz':'ROS 2 · PX4 SITL')+'</small></div>'+
+  '<div class="plot"><canvas id="'+kind+'" role="img" aria-label="'+title+' plan view"></canvas></div>'+
+  '<table><thead><tr><th>Controller</th><th>Outcome</th><th>Time (s)</th><th>Exit (s)</th><th>Retreats</th></tr></thead><tbody id="'+kind+'rows"></tbody></table>';
+  $('tracks').append(s);
+ }
+}
+function reset(){
+ now=0;layout=D.layouts[keys[index]];rows={};let points=[layout.start,layout.goal,...layout.obstacles];
+ [...$('rooms').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+ let durations=[];
+ for(const kind of tracks){
+  rows[kind]=methods.map(m=>D[kind].find(r=>r.layout===keys[index]&&r.method===m));
+  const table=$(kind+'rows');table.replaceChildren();
+  rows[kind].forEach((r,i)=>{
+   for(const p of r.trace)points.push(p.slice(1,3));
+   if(!visible(r))return;
+   durations.push(r.nav_s);
+   const tr=table.insertRow();
+   const values=[names[i],r.outcome,r.nav_s.toFixed(2),r.exit_s==null?'—':r.exit_s.toFixed(2),r.retreat_steps];
+   for(const v of values)tr.insertCell().textContent=String(v);
+   tr.cells[0].style.color=colors[i];
+  });
+ }
+ const bounds=[0,1].map(i=>{const a=points.map(p=>p[i]);return [Math.min(...a)-.72,Math.max(...a)+.72]});
+ extent=bounds.map(([a,b])=>[(a+b)/2,b-a]);
+ end=Math.max(...durations);$('time').max=end;paint();
+}
+function visible(r){return $('focus').value==='all'||r.method===$('focus').value}
+function plot(kind){
+ const cv=$(kind),g=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,ratio=Math.min(2,devicePixelRatio||1);
+ if(w<=14||h<=14)return;
+ const W=Math.round(w*ratio),H=Math.round(h*ratio);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+ g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
+ const [[cx,rx],[cy,ry]]=extent,s=Math.min((w-14)/rx,(h-14)/ry);
+ const x=v=>w*.5+(v-cx)*s,y=v=>h*.5-(v-cy)*s;
+ function dot(a,b,r,c,fill){g.beginPath();g.arc(x(a),y(b),r,0,Math.PI*2);g.lineWidth=1.8;g.strokeStyle=c;g.stroke();if(fill){g.fillStyle=fill;g.fill()}}
+ g.strokeStyle='#203644';g.lineWidth=1;g.beginPath();
+ for(let j=-10;j<=10;++j){g.moveTo(x(j),0);g.lineTo(x(j),h);g.moveTo(0,y(j));g.lineTo(w,y(j))}g.stroke();
+ for(const [a,b,r] of layout.obstacles)dot(a,b,r*s,'#829aa9','#465e70');
+ dot(...layout.goal,.35*s,'#b0eb8e','#244436');dot(...layout.start,5,'#ffcf7c','#715728');
+ const marks=[];
+ for(const [i,r] of rows[kind].entries()){
+  if(!visible(r))continue;
+  const t=r.trace;let u=t[0][1],v=t[0][2];g.beginPath();g.moveTo(x(u),y(v));
+  for(let j=1;j<t.length;j++){
+   const p=t[j-1],q=t[j],f=Math.min(1,Math.max(0,(now-p[0])/Math.max(1e-9,q[0]-p[0])));
+   u=p[1]+(q[1]-p[1])*f;v=p[2]+(q[2]-p[2])*f;
+   g.lineTo(x(u),y(v));if(f<1)break;
+  }
+  g.strokeStyle=colors[i];g.lineWidth=2.7;g.setLineDash(i===1?[7,4]:[]);g.stroke();g.setLineDash([]);
+  marks.push([u,v,i]);
+ }
+ for(const [a,b,i] of marks.reverse())dot(a,b,4+i*2,colors[i],i===0?colors[i]:null);
+}
+function paint(){for(const k of tracks)plot(k);$('time').value=now;$('clock').value=Math.min(now,end).toFixed(1)+' / '+end.toFixed(1)+' s';$('play').textContent=playing?'Pause':'Play'}
+function tick(t){
+ if(playing&&!document.hidden){
+  now+=Math.max(0,Math.min(.12,(t-tPrev)*.001))*Number($('speed').value);
+  if(now>end+1.7){if($('cycle').checked)index=(index+1)%keys.length;reset()}else paint();
+ }
+ tPrev=t;requestAnimationFrame(tick)
+}
+$('play').onclick=()=>{playing=!playing;if(playing&&now>=end)now=0;paint()};
+$('time').oninput=()=>{playing=false;now=Number($('time').value);paint()};
+$('focus').onchange=reset;window.addEventListener('resize',paint);
+setup();reset();requestAnimationFrame(tick);
+</script>
+</body></html>

@@ -25,6 +25,7 @@ class Controls(unittest.TestCase):
     def setUp(self):
         self.ctrl=object.__new__(EscapePolicy)
         self.ctrl.model=Predictor()
+        self.ctrl.width=40
         self.ctrl.reset(2)
 
     def test_batch_isolation(self):

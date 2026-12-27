@@ -48,7 +48,7 @@ def review(base,batch,allow_retry):
                 starts[reason]=job
                 continue
         require(impact_candidate(d),"Unverified infrastructure error in "+job)
-        r=inspect(d,base)
+        r=inspect(d,base,regression=(batch/"layouts.json").exists())
         require(r["outcome"]=="collision" and not r["integration_pass"],"Impact review inconclusive")
         impacts.append(job)
     require(impacts or starts,"The batch stopped unexpectedly")

@@ -98,7 +98,7 @@ def wait_until(env, timeline, deadline, hud=None):
 
 def display(env, policy, args, manifest, active_pairs=PAIRS):
     import torch
-    check_left_right(env.scene.env_origins.detach().cpu().tolist())
+    check_left_right(env.scene.env_origins.detach().cpu().tolist(), active_pairs)
     timeline = hud = None
     if not args.headless:
         if not env.sim.has_gui:
@@ -106,7 +106,7 @@ def display(env, policy, args, manifest, active_pairs=PAIRS):
         import omni.timeline
         from paired_hud import PairedHUD
         timeline = omni.timeline.get_timeline_interface()
-        hud = PairedHUD(env, policy.label)
+        hud = PairedHUD(env, policy.label if policy.width == 40 else "PPO (76D)", active_pairs)
     recorder = Recorder(args.output)
     completed = 0
     while not args.cycles or completed < args.cycles:

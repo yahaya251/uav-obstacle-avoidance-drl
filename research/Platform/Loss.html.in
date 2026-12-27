@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="color-scheme" content="dark">
+<title>Isaac Lab | LiDAR loss review</title>
+<style>
+*{box-sizing:border-box}
+:root{--mint:#64ead0;--dim:#b1c6d4;--line:#304755;--gold:#ffcf7c;--coral:#ffa894}
+body{margin:0;font:15px/1.45 'Segoe UI',Arial,sans-serif;color:#edf5fb;background:#0a131b;font-variant-numeric:tabular-nums}
+main{max-width:1420px;margin:auto;padding:clamp(12px,2vw,32px)}
+header,nav,.row,.playbar,.group,.legend{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header,.row,nav{justify-content:space-between}
+.tag{color:var(--mint);text-transform:uppercase;font-weight:650;font-size:11px;letter-spacing:2px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,2.8vw,34px);letter-spacing:-.5px;font-weight:620}
+h2{font-size:18px}h3{color:var(--gold);font-size:15px}
+p,small,footer{color:var(--dim);font-size:13px}footer{border-top:1px solid var(--line);margin-top:16px;padding-top:9px}
+nav{border-block:1px solid var(--line);margin:16px 0;padding-block:12px}
+button,select{font:inherit;max-width:100%;padding:7px 12px;border:1px solid #405a6a;border-radius:5px;cursor:pointer;background:#162936;color:inherit}
+button:hover,select:hover{background:#233e52}
+input{accent-color:var(--mint);cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+select,.group{min-width:0}#jump{color:var(--gold)}
+#play,button[aria-pressed=true]{color:#0a131b;background:var(--mint);border-color:var(--mint);font-weight:600}
+#play{min-width:77px}#time{flex:1;min-width:70px}
+#clock{min-width:120px;text-align:right}.playbar{margin:12px 0;flex-wrap:nowrap}
+.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2vw,24px)}
+.plot{background:#101f2b;border:1px solid var(--line);margin-top:7px}
+canvas{display:block;width:100%;aspect-ratio:1.95;max-height:43vh}
+table{border-collapse:collapse;font-size:14px;text-align:right;width:100%}
+td,th{padding:6px 5px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+th{font-weight:400;color:var(--dim);font-size:13px}
+td:nth-child(2){text-align:center}th:nth-child(2){text-align:center}
+.legend{gap:15px;font-size:13px;color:var(--dim)}.legend b{color:var(--gold)}
+#conditions{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:7px}
+#conditions button{font-size:13px;padding:8px 4px}
+#conditions button span{display:block;font-size:18px}
+#why{background:#132b38;border-left:3px solid var(--gold);padding:10px 14px;margin:13px 0}
+#why[hidden]{display:none}
+#why button{font-size:13px;padding:4px 9px}#why p{color:#d8e9f3}
+#mode{font-size:14px;min-height:26px}.stop{color:var(--gold)}
+@media(max-width:880px){.compare{grid-template-columns:1fr}#conditions{grid-template-columns:repeat(4,minmax(0,1fr))}canvas{max-height:none}}
+@media(max-width:520px){table{font-size:12px}td,th{padding-inline:2px}th{font-size:10.5px}#conditions{grid-template-columns:repeat(3,minmax(0,1fr))}.playbar{gap:5px}#clock{min-width:89px;font-size:12px}button,select{font-size:14px;padding:7px}#speed{padding-inline:1px}canvas{aspect-ratio:1.53}#play{min-width:62px}.group{gap:6px}#cases{max-width:calc(100vw - 137px)}}
+</style></head><body><main>
+<header><div><div class="tag">Isaac Lab · Qingyun-2 · recorded trajectories</div><h1>What happens when the LiDAR misses a return?</h1>
+<p>Compare identical layouts under different scan conditions. Each aircraft flew separately at fixed height.</p></div>
+<div class="group"><button id="jump">Next fixed-gap timeout</button><label><input type="checkbox" id="cycle" checked> Cycle layouts</label></div></header>
+<nav aria-label="Review settings">
+<div class="group"><button id="prev" aria-label="Previous layout">←</button><select id="cases" aria-label="Layout"></select><button id="next" aria-label="Next layout">→</button></div>
+<div class="group"><select id="focus" aria-label="Controller"><option value="all">All controllers</option><option value="PPO">PPO · 76 inputs</option><option value="PPO-frozen">Prior PPO · 40 inputs</option><option value="APF">APF</option></select>
+<select id="filter" aria-label="Select outcomes"><option value="all">All layouts</option><option value="timeout">New PPO timeouts</option><option value="changed">New PPO succeeds, prior PPO fails</option></select></div>
+<div class="legend"><span><b>●</b> Start</span><span style="color:#b0eb8e">○ Goal · 0.35 m</span><span>Grid · 1 m</span></div>
+</nav>
+<div id="tracks" class="compare"></div>
+<div class="playbar"><button id="play">Pause</button><input id="time" aria-label="Navigation time in seconds" type="range" min="0" max="24" step="0.01" value="0"><output id="clock">0.0 / 24.0 s</output>
+<select id="speed" aria-label="Speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></div>
+<section id="why" hidden><div class="row"><h3>Why did the new policy stop?</h3><button id="hold">First hold</button></div><p id="explain"></p></section>
+<section><div class="row"><h2 id="summary">Arrivals per 200 layouts</h2><small>Choose a condition for the right panel</small></div>
+<div id="conditions"></div><p id="mode"></p></section>
+<footer>Positions use millimetre rounding at 10 Hz. Tables show full-precision trial outcomes. Time includes holds. Edits count sector changes across the flight. Near alarms are retained. All three controllers and their motion limits use the perturbed scan. The prior network reads only its first 40 values. The panel contains 200 layouts × 7 conditions × 3 controllers. No flight hardware is connected.</footer>
+</main><script>
+"use strict";
+const D=__DATA__;
+const $=id=>document.getElementById(id),deep=new URLSearchParams(location.hash.slice(1));
+const tracks=['base','loss'],order=[2,1,0],colors=['#64ead0','#88b5ff','#ffa493'],names=['PPO · 76','Prior · 40','APF'];
+const labels=['Normal','Drop 1','Drop 3','Drop 6','Fixed gap','False 1','False 3'];
+const modes=[
+ 'No edits. Both panels show the same simulated scan.',
+ 'Remove up to one observed sector at each step.',
+ 'Remove up to three observed sectors at each step.',
+ 'Remove up to six observed sectors at each step.',
+ 'Hide the same three adjacent directions throughout a flight. The chosen arc varies by layout.',
+ 'Turn up to one missing sector into a false capped return at each step.',
+ 'Turn up to three missing sectors into false capped returns at each step.'
+];
+const keys=D.layouts.map(v=>v.id),held=D.holds.filter(h=>h.first&&h.consecutive_to_horizon);
+const indexOf=k=>keys.findIndex(key=>key===k||key.split('-')[1]===k);
+let index=indexOf(deep.get('layout')||(held.length?held[0].layout:keys[0]));
+if(index<0)index=0;
+let cond=D.conditions.indexOf(deep.get('condition')||'stuck3');
+if(cond<0)cond=4;
+if(D.methods.includes(deep.get('method'))) $('focus').value=deep.get('method');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing=!reduced,now=0,tPrev=performance.now(),end=24,layout,rows,extent,why,included;
+function offset(m,c,j){return (m*D.conditions.length+c)*keys.length+j}
+function record(m,c,j){return D.rows[offset(m,c,j)]}
+function path(m,c,j){
+ const a=atob(D.paths[D.index[offset(m,c,j)]]),b=i=>a.charCodeAt(i),v=i=>((b(i)+256*b(i+1))<<16)>>16;
+ let x=v(0),y=v(2);const pts=[[0,x/1000,y/1000]];
+ for(let i=4;i<a.length;i+=2){
+  x+=b(i)-128;y+=b(i+1)-128;pts.push([pts.length*D.dt,x/1000,y/1000]);
+ }
+ return pts;
+}
+function selectFilter(){
+ const a=$('filter'),subset=(c,k)=>keys.flatMap((_,i)=>{
+   const result=record(2,c,i)[0];
+   return k==='all'||(k==='timeout'?result==='timeout':result==='success'&&record(1,c,i)[0]!=='success')?[i]:[];
+ });
+ for(const option of a.options)option.disabled=!subset(cond,option.value).length;
+ if(a.selectedOptions[0]?.disabled)a.value='all';
+ included=subset(cond,a.value);
+ if(!included.includes(index))index=included[0];
+ $('cases').replaceChildren(...included.map(i=>{
+  let [f,k]=keys[i].split('-');const family={u_stress:'Varied recess',u_trap:'Recess',single_obstacle:'Single post',staggered:'Staggered',corridor:'Corridor',open:'Open'};
+  return new Option(k+' · '+family[f],String(i))
+ }));
+}
+function setup(){
+ for(const kind of tracks){
+  let s=document.createElement('section');
+  s.innerHTML='<div class="row"><h2 id="'+kind+'title"></h2><small id="'+kind+'meta"></small></div>'+
+  '<div class="plot"><canvas id="'+kind+'" role="img" aria-label="'+(kind==='base'?'Normal':'Selected')+' plan view"></canvas></div>'+
+  '<table><thead><tr><th>Controller</th><th>Outcome</th><th>Time (s)</th><th>Holds</th><th>Edits</th><th>Gap (m)</th></tr></thead><tbody id="'+kind+'rows"></tbody></table>';
+  $('tracks').append(s)
+ }
+ $('jump').disabled=!held.length;
+ labels.forEach((label,i)=>{
+  const b=document.createElement('button');b.textContent=label;b.append(document.createElement('span'));
+  b.onclick=()=>{cond=i;selectFilter();reset()};$('conditions').append(b)
+ });
+ selectFilter()
+}
+function pair(k){return k.map(v=>v/1000)}
+function visible(r){return $('focus').value==='all'||D.methods[r.m]===$('focus').value}
+function reset(){
+ now=0;
+ $('cases').value=String(index);
+ const raw=D.layouts[index];
+ layout={start:pair(raw.start),goal:pair(raw.goal),obstacles:raw.posts.map(pair)};
+ rows={};const pts=[layout.start,layout.goal,...layout.obstacles],times=[];
+ for(const kind of tracks){
+  const c=kind==='base'?0:cond;
+  $(kind+'title').textContent=kind==='base'?'Normal scan':'Test · '+labels[c];
+  $(kind+'meta').textContent='Layout '+keys[index].split('-')[1];
+  const table=$(kind+'rows');table.replaceChildren();
+  rows[kind]=order.map((m,i)=>{
+    const trace=path(m,c,index),r=record(m,c,index);
+    for(const p of trace)pts.push(p.slice(1));
+    if(visible({m})){
+      const tr=table.insertRow(),t=r[1]*D.dt;times.push(t);
+      for(const z of [names[i],r[0],t.toFixed(1),r[2],r[4],r[5].toFixed(3)])tr.insertCell().textContent=String(z);
+      tr.cells[0].style.color=colors[i];
+      if(r[0]!=='success')tr.cells[1].className='stop'
+    }
+    return {m,trace}
+  })
+ }
+ const focus=D.methods.indexOf($('focus').value),m=focus<0?2:focus;
+ $('summary').textContent=['APF','Prior PPO','New PPO'][m]+' arrivals per 200 layouts';
+ [...$('conditions').children].forEach((b,i)=>{
+  b.setAttribute('aria-pressed',String(i===cond));
+  b.lastChild.textContent=keys.filter((_,j)=>record(m,i,j)[0]==='success').length
+ });
+ $('mode').textContent=modes[cond]+' Gap is the minimum clearance from the simulated aircraft boundary.';
+ why=(m===2&&cond===4)&&held.find(h=>h.layout===keys[index]);
+ $('why').hidden=!why;
+ if(why){
+  const f=why.first,angle=ar=>ar.map(k=>k*10+'°').join(', '),masked=new Set(why.hidden),missing=f.cone.filter(v=>!f.observed.includes(v));
+  $('explain').textContent='At '+((f.tick-1)*D.dt).toFixed(1)+' s the closest hit was '+f.nearest_m.toFixed(3)+' m away. The blocked directions were '+angle(why.hidden)+'. The retreat rule needed returns at '+angle(f.cone)+'. Missing in the cone at '+(angle(missing)||'none')+'. '+
+    (f.reasons.includes('unseen_cone')&&missing.every(k=>!masked.has(k))?'The gap did not directly hide those returns. ':'')+
+    'The controller held for '+why.holds+' steps through the deadline. Angles run counterclockwise from east. Red rays show the injected gap. Gold rays show the cone, dashed for unknown. A matched Torch replay identifies the cause.';
+ }
+ extent=[0,1].map(i=>{const a=pts.map(p=>p[i]),u=Math.min(...a),v=Math.max(...a);return[(u+v)*.5,v-u+1.45]});
+ end=Math.max(...times);$('time').max=end;paint()
+}
+function guide(g,x,y,s){
+ const p=why.first.position_m;
+ const u=x(p[0]),v=y(p[1]),len=Math.min(62,.64*s);
+ for(const [set,col] of [[why.hidden,'#ffa894'],[why.first.cone,'#ffcf7c']]){
+  for(const k of set){
+   const a=k*Math.PI/18;g.beginPath();g.moveTo(u,v);
+   g.lineTo(u+len*Math.cos(a),v-len*Math.sin(a));
+   g.strokeStyle=col;g.lineWidth=2;
+   if(set===why.first.cone&&!why.first.observed.includes(k))g.setLineDash([3,3]);
+   g.stroke();g.setLineDash([]);
+  }
+ }
+}
+function plot(kind){
+ const cv=$(kind),g=cv.getContext('2d'),w=cv.clientWidth,h=cv.clientHeight,ratio=Math.min(2,devicePixelRatio||1);
+ if(w<=14||h<=14)return;
+ const W=Math.round(w*ratio),H=Math.round(h*ratio);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+ g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
+ const [[cx,rx],[cy,ry]]=extent,s=Math.min((w-14)/rx,(h-14)/ry);
+ const x=v=>w*.5+(v-cx)*s,y=v=>h*.5-(v-cy)*s;
+ function dot(a,b,r,c,fill){g.beginPath();g.arc(x(a),y(b),r,0,Math.PI*2);g.lineWidth=1.8;g.strokeStyle=c;g.stroke();if(fill){g.fillStyle=fill;g.fill()}}
+ g.strokeStyle='#203644';g.lineWidth=1;g.beginPath();
+ for(let j=-10;j<=10;++j){g.moveTo(x(j),0);g.lineTo(x(j),h);g.moveTo(0,y(j));g.lineTo(w,y(j))}g.stroke();
+ for(const [a,b,r] of layout.obstacles)dot(a,b,r*s,'#829aa9','#465e70');
+ dot(...layout.goal,.35*s,'#b0eb8e','#244436');dot(...layout.start,5,'#ffcf7c','#715728');
+ const marks=[];
+ for(const [i,r] of rows[kind].entries()){
+  if(!visible(r))continue;
+  const t=r.trace;let u=t[0][1],v=t[0][2];g.beginPath();g.moveTo(x(u),y(v));
+  for(let j=1;j<t.length;j++){
+   const p=t[j-1],q=t[j],f=Math.min(1,Math.max(0,(now-p[0])/Math.max(1e-9,q[0]-p[0])));
+   u=p[1]+(q[1]-p[1])*f;v=p[2]+(q[2]-p[2])*f;
+   g.lineTo(x(u),y(v));if(f<1)break;
+  }
+  g.strokeStyle=colors[i];g.lineWidth=2.7;g.setLineDash(i===1?[7,4]:[]);g.stroke();g.setLineDash([]);
+  marks.push([u,v,i]);
+ }
+ if(kind==='loss'&&why&&now+1e-8>=(why.first.tick-1)*D.dt)guide(g,x,y,s);
+ for(const [a,b,i] of marks.reverse())dot(a,b,4+i*2,colors[i],i===0?colors[i]:null);
+}
+function paint(){
+ for(const k of tracks)plot(k);
+ $('time').value=now;$('clock').value=Math.min(now,end).toFixed(1)+' / '+end.toFixed(1)+' s';$('play').textContent=playing?'Pause':'Play'
+}
+function skip(step){
+ const n=included.length;
+ index=included[(included.indexOf(index)+step+n)%n];
+ reset()
+}
+function tick(t){
+ if(playing&&!document.hidden){
+  now+=Math.max(0,Math.min(.12,(t-tPrev)*.001))*Number($('speed').value);
+  if(now>end+1.7){if($('cycle').checked)skip(1);else reset()}else paint()
+ }
+ tPrev=t;requestAnimationFrame(tick)
+}
+$('play').onclick=()=>{playing=!playing;if(playing&&now>=end)now=0;paint()};
+$('time').oninput=()=>{playing=false;now=Number($('time').value);paint()};
+$('cases').onchange=e=>{index=Number(e.target.value);reset()};
+$('next').onclick=()=>skip(1);$('prev').onclick=()=>skip(-1);
+$('filter').onchange=()=>{selectFilter();reset()};
+$('hold').onclick=()=>{if(why){playing=false;now=(why.first.tick-1)*D.dt;paint()}};
+$('jump').onclick=()=>{
+ const before=why?held.indexOf(why):-1;
+ cond=4;index=keys.indexOf(held[(before+1)%held.length].layout);
+ $('focus').value='PPO';$('filter').value='timeout';selectFilter();reset();$('hold').click()
+};
+$('focus').onchange=reset;
+window.addEventListener('resize',paint);setup();reset();
+if(deep.has('time')){
+ const t=Number(deep.get('time'));
+ if(Number.isFinite(t)){playing=false;now=Math.min(end,Math.max(0,t));paint()}
+}
+requestAnimationFrame(tick);
+</script></body></html>

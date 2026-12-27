@@ -9,7 +9,7 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from render import load
+from render import load, extract
 from study import compact
 from platform_model import PROFILE
 
@@ -18,12 +18,25 @@ def create(page, output, study):
     result = load(page, study)
     # Store navigation positions, no flight commands, actor, shell settings or credentials.
     pairs = []
-    for row in result["gazebo"]["cases"]:
+    layouts = list(result["layouts"])
+    cases = list(result["gazebo"]["cases"])
+    extra = (page.parent if page.parent.name == "Fixtures" else study/"transfer")/"Transfer.html"
+    runs = dict(result["runs"])
+    if extra.exists():
+        from regression import validate
+        record = extract(extra)
+        validate(record, result)
+        layouts.extend(record["layouts"].values())
+        cases.extend(record["gazebo"])
+        runs["regression"] = record["run"]+"/regression"
+    for row in cases:
         if row["method"] in ("APF", "PPO"):
             fields = {n: row[n] for n in ("layout", "method", "nav_s", "outcome", "integration_pass")}
             pairs.append(dict(**fields, trace=[p + ["nav"] for p in row["trace"]]))
-    data = dict(verified=True, profile="qingyun2", layouts=result["layouts"], flights=pairs,
-                vehicle=PROFILE, platform_sha256=result["platform_sha256"], runs=result["runs"])
+    if len(layouts) not in (6, 9) or len(pairs) != 2*len(layouts):
+        raise ValueError("Invalid replay inventory")
+    data = dict(verified=True, profile="qingyun2", layouts=layouts, flights=pairs,
+                vehicle=PROFILE, platform_sha256=result["platform_sha256"], runs=runs)
     files = {"pairs.json": compact(data).encode("ascii"), "desktop.sh": (HERE / "desktop.sh").read_bytes()}
     for key in ("paint.cc", "show.py", "run.sh"):
         files[key] = (HERE.parent / "FlightStudy/Display" / key).read_bytes()
@@ -36,7 +49,7 @@ def create(page, output, study):
             info = tarfile.TarInfo("Display/" + name)
             info.mode, info.size = 0o600, len(raw)
             bundle.addfile(info, io.BytesIO(raw))
-    print("Packed 12 recorded tracks for the six-scene APF and PPO replay.")
+    print("Packed", len(pairs), "recorded tracks for", len(layouts), "APF and PPO replay scenes.")
 
 
 if __name__ == "__main__":

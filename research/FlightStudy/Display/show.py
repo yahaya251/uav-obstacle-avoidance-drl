@@ -96,8 +96,12 @@ def navigation_trace(record):
 
 def replay():
     data=json.loads((HERE/"pairs.json").read_bytes())
-    if not data["verified"] or len(data["layouts"])!=6 or len(data["flights"])!=12:
+    count_layouts=len(data["layouts"])
+    expected=9 if data["profile"]=="qingyun2" and data.get("runs",{}).get("regression") else 6
+    if not data["verified"] or count_layouts!=expected or len(data["flights"])!=2*expected:
         raise ValueError("Only verified reports are supported")
+    if expected==9 and [v["layout_seed"] for v in data["layouts"][6:]]!=[91000,91005,91020]:
+        raise ValueError("Wrong regression rooms")
     arena()
     conf=configure(HERE)
     conf.write_text(conf.read_text().replace("0 -6.7 17.2 0 1.193","0 -7.3 17.8 0 1.18").replace("1560</width>","1770</width>").replace("900</height>","965</height>"))
@@ -151,13 +155,15 @@ def replay():
     cycle=0
     while gui.poll() is None:
         if server.poll() is not None or bridge.poll() is not None:raise RuntimeError("Display stopped")
-        data,runs=groups[(cycle//6)%len(groups)]
-        layout=data["layouts"][cycle%6]
+        data,runs=groups[(cycle//count_layouts)%len(groups)]
+        layout=data["layouts"][cycle%count_layouts]
         cycle+=1
         names=("APF-VG","PPO") if data["profile"]=="guidance" else NAMES
         pair=[runs[layout["id"],n] for n in names]
         traces=[navigation_trace(r) for r in pair]
         text=layout["family"].replace("_"," ").upper()+"   "+str(layout["layout_seed"])
+        if data["profile"]=="qingyun2" and layout["family"]=="u_stress":
+            text="REGRESSION   "+str(layout["layout_seed"])
         emit("reset")
         time.sleep(.22)
         emit("label",1,0,6.5,.2,("PX4 REPLAY   /   "+{"registered":"MAIN","qingyun2":"QINGYUN-2   /   MID-360","transfer":"FILTER","guidance":"DETOUR"}[data["profile"]]+"   /   ")+text)

@@ -1,0 +1,138 @@
+{
+  "setup": {
+    "inputs": "9cc9b635e908500d5e4d95364c0a20764d57af5d07d47e35aaf9e1f8d90fdab9",
+    "protocol": "1cb663539044aa8ce542165ac6d309ebd4c795a9a458b8e2ec533c597b74bca6",
+    "code": {
+      "research/Platform/evaluate.py": "c70d0bf2f6c1dfcabf872c23d1ed94b9bbcf42fa7a7d560864c1c0adbeb250ef",
+      "research/Platform/platform_model.py": "ede868990162f965ea32cd7ed08bba8d33faa70b277cff77233351e4a95804af",
+      "research/Platform/mid360_torch.py": "4d8ad33fbee679c6c82e6aee9a4642d143d5d0d784e50376f2a7b1fd9ad59f8e",
+      "research/Platform/qingyun2.json": "d6ebc46ef5dcfe52aba7ea03f25bc06a1037c4c40ecb5953e99a0a208e81dbc8",
+      "isaac_lab/escape_policy.py": "7330cab51ee0231e07cfe6ceb3b1e67d8e679f0e0c098aa425d2dcd0b69503de",
+      "isaac_lab/escape_eval.py": "8012a2b0223e35d6a79e09d24980c224cccc6bd51873a9bb04dea2999626464d",
+      "isaac_lab/escape_train.py": "bf65e4b4a6b465b3fbe979d968c1664617534f359db381e5abab551f40bf38eb",
+      "isaac_lab/escape_protocol.py": "8f8dbd660f2afbd25f25345bfbce286a4df52f5d0213fb4117f74b7c6f0e3894",
+      "isaac_lab/escape_actor.py": "f9c20adbebdbd72595eb0af3675a0d62f2decec301ca48dbce73497d4f427c23",
+      "isaac_lab/uav_isaac/geometry.py": "a0af1e8a7b5b14a452ed5ea30125dc0fd38d37d70a686be5a71ba16296570524",
+      "isaac_lab/uav_isaac/env_cfg.py": "2920b628c204a9c348ab453641856a5680c8141653d0925472baebe77e074176",
+      "isaac_lab/uav_isaac/env.py": "c263390d1041da01a2b6687643a8f6846f51346da13cc1f374d761a3c47c68f9",
+      "isaac_lab/uav_isaac/__init__.py": "4d82d91b7d532b19d4e2c461396205586c63cd80f27c09d73aa8c2f4c10de9eb"
+    },
+    "evaluator": "fefdaed35e935b62029b6ff39f89b8d28d001e81b4e829095e2ff479e6c8853b",
+    "rank_seed": 38205,
+    "actors": {
+      "PPO-frozen": "88b98a2cb65f8a1e7f2ca65a3a9bb6c3eb761b635b92a7e8c8a8edfb302de749",
+      "PPO": "95a11f5ae730d3d2c5653d17af91e4876a822dbac33fb16bbd1e418e38fc5fdf"
+    },
+    "methods": [
+      "APF",
+      "PPO-frozen",
+      "PPO"
+    ],
+    "dt": 0.1,
+    "steps": 240,
+    "conditions": [
+      "original",
+      "loss1",
+      "loss3",
+      "loss6",
+      "stuck3",
+      "false1",
+      "false3"
+    ]
+  },
+  "stage": {
+    "prims_checked": 200,
+    "sectors": 7200,
+    "max_sector_error_m": 2.676117669508926e-05,
+    "mass_kg": 2.244999885559082,
+    "kinematic": true,
+    "flags_checked": 7200,
+    "input_width": 76,
+    "missing_flags": 1062
+  },
+  "device": "NVIDIA GeForce RTX 5090",
+  "counts": {
+    "APF": {
+      "original": {
+        "success": 78,
+        "timeout": 122
+      },
+      "loss1": {
+        "success": 78,
+        "timeout": 122
+      },
+      "loss3": {
+        "success": 76,
+        "timeout": 124
+      },
+      "loss6": {
+        "success": 70,
+        "timeout": 130
+      },
+      "stuck3": {
+        "success": 75,
+        "timeout": 125
+      },
+      "false1": {
+        "success": 78,
+        "timeout": 122
+      },
+      "false3": {
+        "success": 78,
+        "timeout": 122
+      }
+    },
+    "PPO-frozen": {
+      "original": {
+        "success": 200
+      },
+      "loss1": {
+        "success": 200
+      },
+      "loss3": {
+        "success": 185,
+        "timeout": 15
+      },
+      "loss6": {
+        "success": 74,
+        "timeout": 126
+      },
+      "stuck3": {
+        "success": 138,
+        "timeout": 62
+      },
+      "false1": {
+        "success": 200
+      },
+      "false3": {
+        "success": 200
+      }
+    },
+    "PPO": {
+      "original": {
+        "success": 200
+      },
+      "loss1": {
+        "success": 200
+      },
+      "loss3": {
+        "success": 200
+      },
+      "loss6": {
+        "success": 200
+      },
+      "stuck3": {
+        "success": 197,
+        "timeout": 3
+      },
+      "false1": {
+        "success": 200
+      },
+      "false3": {
+        "success": 200
+      }
+    }
+  },
+  "csv": "552b6507f2616cc41a4b9fdb0cd01293526d3fd67a5dcbb63cfe4850bebcf7ce",
+  "paths": "f75767c1bc63c86485e57d2860e6065a5a44c744e0d1de61413f68df6cabbcf7"
+}

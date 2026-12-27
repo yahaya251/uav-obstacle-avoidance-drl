@@ -1,0 +1,164 @@
+{
+  "scope": "Same 60 validation layouts with 6 synthetic perturbations plus nominal",
+  "rng_seed": 80171,
+  "scores": {
+    "A": {
+      "original": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "loss1": {
+        "success": 59,
+        "timeout": 1,
+        "collision": 0
+      },
+      "loss3": {
+        "success": 55,
+        "timeout": 5,
+        "collision": 0
+      },
+      "loss6": {
+        "success": 14,
+        "timeout": 46,
+        "collision": 0
+      },
+      "stuck3": {
+        "success": 44,
+        "timeout": 16,
+        "collision": 0
+      },
+      "false1": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "false3": {
+        "success": 57,
+        "timeout": 3,
+        "collision": 0
+      }
+    },
+    "B": {
+      "original": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "loss1": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "loss3": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "loss6": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "stuck3": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "false1": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      },
+      "false3": {
+        "success": 60,
+        "timeout": 0,
+        "collision": 0
+      }
+    }
+  },
+  "actors": {
+    "A": {
+      "actor": "f02edf86a12e1c69bfe5dfb463c3e14fcff87e903ca8a4befc923c36f49298e0",
+      "seed": 17,
+      "validation": [
+        {
+          "seed": 17,
+          "standard": 20,
+          "varied": 40,
+          "successes": 60,
+          "u_arrivals": 44,
+          "steps": 7976,
+          "digest": "b982b2595a858e365deaa618e470f590a3fcba922dbd8afa121ce87546978301",
+          "elapsed_s": 124.6972053999998,
+          "ppo_s": 78.64278179999746
+        },
+        {
+          "seed": 7,
+          "standard": 20,
+          "varied": 40,
+          "successes": 60,
+          "u_arrivals": 44,
+          "steps": 8092,
+          "digest": "674865a5f99ca45c8dc52c384bf0187cc53e2b4286a4a5dd3751b20e74215b13",
+          "elapsed_s": 124.76525100000072,
+          "ppo_s": 79.68992679999792
+        },
+        {
+          "seed": 27,
+          "standard": 20,
+          "varied": 40,
+          "successes": 60,
+          "u_arrivals": 44,
+          "steps": 8149,
+          "digest": "10f8ca7e64ba3280ce9aa4ca9cb34c4b232ce4be528a5ea0d5f11d26ff0010a0",
+          "elapsed_s": 125.53638820000197,
+          "ppo_s": 78.74841989999913
+        }
+      ]
+    },
+    "B": {
+      "actor": "95a11f5ae730d3d2c5653d17af91e4876a822dbac33fb16bbd1e418e38fc5fdf",
+      "seed": 7,
+      "validation": [
+        {
+          "seed": 7,
+          "standard": 20,
+          "varied": 40,
+          "successes": 60,
+          "u_arrivals": 44,
+          "steps": 7958,
+          "digest": "ace29b4d3793aac55ddf9174d0fef82a816799fafcb3a8400216bde271ca94fa",
+          "elapsed_s": 166.68526460000066,
+          "ppo_s": 87.7289767000002
+        },
+        {
+          "seed": 17,
+          "standard": 20,
+          "varied": 40,
+          "successes": 60,
+          "u_arrivals": 44,
+          "steps": 8071,
+          "digest": "9c4b13dfafdc6f6261eb0b49768fafee970582aa4e90bc79e95e5e0e303a4864",
+          "elapsed_s": 176.10555249999743,
+          "ppo_s": 90.6853814999995
+        },
+        {
+          "seed": 27,
+          "standard": 19,
+          "varied": 40,
+          "successes": 59,
+          "u_arrivals": 44,
+          "steps": 8303,
+          "digest": "8974fda772f25f243f6e37b906e778451d9c6c4a19d6e334371d177020903d47",
+          "elapsed_s": 168.79328920000262,
+          "ppo_s": 89.84072839999862
+        }
+      ]
+    }
+  },
+  "selected": "B",
+  "csv_sha256": "0dfcad611504d6fc9341b01eb58bbc80ed8c5bf48ff8c7f27e1b1e8b11bc6d79",
+  "script": "7cc78b87fbdf4c55e7f6a37a2ad0f693f89ec8363b41136213d63f7adc30d536",
+  "perturbations": "1cb663539044aa8ce542165ac6d309ebd4c795a9a458b8e2ec533c597b74bca6"
+}

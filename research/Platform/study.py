@@ -35,7 +35,7 @@ def matrix():
 
 def selection(study):
     winner = read(study / "winner.json")
-    require(winner["platform_sha256"] == pm.SPEC_HASH and sha(study / "actor_v2.json") == winner["actor_sha256"],
+    require(winner.get("input_width") == pm.OBS_WIDTH and winner["platform_sha256"] == pm.SPEC_HASH and sha(study / "actor_v2.json") == winner["actor_sha256"],
             "Selection does not match the current profile")
     if (study / "seed7").is_dir():
         require(validate(study, True) == winner["scores"] and winner["seed"] == winner["scores"][0]["seed"],
@@ -53,6 +53,7 @@ def check_isaac(folder, study, cpu):
     require(meta["status"] == "completed" and meta["dt"] == DT and meta["horizon"] == HORIZON
             and meta["code"] == sources(), "Changed Isaac Lab inputs or clock")
     require(meta["stage"]["prims_checked"] == 106 and meta["stage"]["sectors"] == 3816
+            and meta["stage"]["flags_checked"] == 3816 and meta["stage"]["input_width"] == pm.OBS_WIDTH
             and meta["stage"]["max_sector_error_m"] <= .001, "Initial exposure or stage audit")
     require(meta["actors"] == {k: sha(p) for k, p in actors(study).items() if p}, "Unmatched models")
     require(set(meta["files"]) == {"layouts.json", "episodes.json.gz"}, "Missing recordings")
@@ -71,7 +72,7 @@ def check_isaac(folder, study, cpu):
     require(cpu["platform_sha256"] == pm.SPEC_HASH and len(cpu["episodes"]) == 18
             and {(r["layout"], r["method"]) for r in cpu["episodes"]} == matrix(), "CPU coverage")
     reference = {(r["layout"], r["method"]): r for r in cpu["episodes"]}
-    paired, short = [], []
+    paired, short, paths = [], [], []
     discrepancy = 0.
     for row in rows:
         key, method = row["layout_id"], row["controller"]
@@ -103,14 +104,22 @@ def check_isaac(folder, study, cpu):
         require(event == row["exit_step"], "Exit time")
         label = next(k for k in ("success", "collision", "timeout") if row[k])
         record = dict(layout=key, method=method, outcome=label, steps=row["steps"],
-                      guard_steps=row["guard_stop_steps"], split=row["split"],
+                      guard_steps=row["guard_stop_steps"], split=row["split"], retreat_steps=row["retreat_steps"],
+                      missing_sectors=row["missing_sectors"], capped_returns=row["capped_returns"],
                       goal_m=round(row["goal_distance_m"], 5), path_m=round(row["path_length_m"], 5),
                       min_clearance_m=round(row["min_clearance_m"], 5))
+        record["exit_s"] = round(event * DT, 3) if event is not None else None
+        record["post_exit_s"] = (round((row["steps"] - event) * DT, 3)
+                                 if event is not None and row["success"] else None)
         short.append(record)
+        if row["split"] != "paired":
+            # Fixed-height paths use integer millimetres for the portable viewer only.
+            paths.append(np.rint(pts * 1000).astype(np.int32).tolist())
         if row["split"] == "paired":
             ref = reference[key, method]
             require(label == ref["outcome"] and row["steps"] == ref["steps"] and
-                    ref["guard_steps"] == row["guard_stop_steps"] and len(ref["path"]) == len(path),
+                    ref["guard_steps"] == row["guard_stop_steps"] and len(ref["path"]) == len(path) and
+                    ref["retreat_steps"] == row["retreat_steps"],
                     "CPU outcome difference")
             discrepancy = max(discrepancy, float(np.max(np.linalg.norm(pts - ref["path"], axis=1))))
             paired.append(dict(**record, nav_s=round(row["steps"] * DT, 3),
@@ -121,12 +130,13 @@ def check_isaac(folder, study, cpu):
         for key in SPLITS:
             require(counts([r for r in rows if r["controller"] == m and r["split"] == key])
                     == meta["split_counts"][m][key], "Split totals")
-    return dict(paired=paired, cases=short, counts=meta["split_counts"], stage=meta["stage"],
+    return dict(paired=paired, cases=short, paths_mm=paths, other_layouts=banks["standard"]+banks["varied"],
+                counts=meta["split_counts"], stage=meta["stage"],
                 raw_sha256=meta["files"], cpu_max_error_m=discrepancy, cuda_device=meta["device"])
 
 
-def flight(folder, study, method):
-    record = audit.inspect(folder, study)
+def flight(folder, study, method, *, regression=False):
+    record = audit.inspect(folder, study, regression=regression)
     require(record["profile"] == "qingyun2" and record["rtf_cap"] == .4, "Incorrect flight profile")
     require(record["method"] == ("PPO" if method == "PPO-frozen" else method), "Method")
     trace = [r for r in record.pop("trace") if r[-1] == "nav"]
@@ -145,11 +155,13 @@ def flight(folder, study, method):
     for i, d in enumerate(decisions):
         if i % 3 == 0 or i+1 == len(decisions):
             # Sparse display only. Zero is a near alarm, -1 means no valid return.
-            bins = [-1 if j in d["lidar"]["missing"] else round(600 * v) for j, v in enumerate(d["obs"][:36])]
+            bins = [-1 if j in d["lidar"]["missing"] else (600 if v == 1 else min(599, round(600 * v))) for j, v in enumerate(d["obs"][:36])]
             scans.append([round(d["nav_s"], 4), *bins])
     print(method, record["layout"], record["outcome"], record["nav_s"], "s",
           record["decision_count"], "decisions", flush=True)
     record["method"] = method
+    if record["outcome"] != "success":
+        record["post_exit_s"] = None
     record["trace"], record["scans_cm"] = display, scans
     record["log_sha256"] = next(v for k, v in record.pop("files").items() if k.endswith(".ulg"))
     return record
@@ -188,6 +200,20 @@ def summarize(flights):
     return out
 
 
+def verify_baseline(batch):
+    """Check a complete earlier acquisition before reusing its 12 measured flights."""
+    base = batch.resolve().parent
+    require(base.parent == (STUDY/"Runs").resolve() and batch.name == "baseline", "Expected a local baseline")
+    require(read(base/"winner.json") == read(HERE/"Prior/winner.json") and
+            sha(base/"actor_v2.json") == read(base/"winner.json")["actor_sha256"], "Wrong comparison model")
+    expected = {f"{key}+{name}" for key in ORDER for name in ("APF", "PPO")}
+    cases = collect(base, batch.resolve())
+    require(len(cases) == 12 and {p.name for p in cases} == expected, "Missing or repeated baseline")
+    verified = [flight(p, base, "APF" if p.name.endswith("+APF") else "PPO-frozen") for p in cases]
+    require(len({v["log_sha256"] for v in verified}) == 12, "Duplicated flight logs")
+    print("Verified twelve logged baseline flights", batch)
+
+
 def build(args):
     study = args.study.resolve()
     winner = selection(study)
@@ -198,7 +224,7 @@ def build(args):
         return
     require(args.frozen is not None and args.current is not None, "Expected two Gazebo sets")
     frozen = args.frozen.resolve().parent
-    require(read(frozen / "winner.json") == read(STUDY / "Fixtures/winner.json")
+    require(read(frozen / "winner.json") == read(HERE / "Prior/winner.json")
             and sha(frozen / "actor_v2.json") == read(frozen / "winner.json")["actor_sha256"],
             "Incorrect prior actor")
     current = args.current.resolve().parent
@@ -214,7 +240,7 @@ def build(args):
     require(len(flights) == 18 and {(r["layout"], r["method"]) for r in flights} == matrix(), "Gazebo coverage")
     for k in ("firmware", "pace", "observer", "lidar_binary_sha256", "platform_sha256", "stack"):
         require(all(v[k] == flights[0][k] for v in flights) and flights[0][k], "Mixed flight stack: "+k)
-    out = dict(schema="qingyun-review/1", platform_sha256=pm.SPEC_HASH, frames="ENU metres, navigation seconds",
+    out = dict(schema="qingyun-review/2", platform_sha256=pm.SPEC_HASH, frames="ENU metres, navigation seconds",
                runs=dict(isaac=args.isaac.parent.name+"/"+args.isaac.name,
                          frozen=frozen.name+"/"+args.frozen.name, current=current.name+"/"+args.current.name),
                selection=winner, layouts=[BANK[k] for k in ORDER], isaac=isaac,
@@ -229,9 +255,87 @@ def build(args):
     print("Verified counts", out["gazebo"]["counts"])
 
 
+def verify_exit(row, layout, points, error):
+    """Allow for display rounding when checking a crossing against the full-rate record."""
+    plane = exit_plane(layout)
+    t = row["exit_s"]
+    after = row["post_exit_s"]
+    if plane is None:
+        require(t is None and after is None, "Unexpected exit event")
+        return
+    if t is not None:
+        duration = row["nav_s"] if "nav_s" in row else row["steps"] * DT
+        require(0 <= t <= duration + 1e-5, "Exit outside navigation interval")
+        if row["outcome"] == "success":
+            require(after is not None and abs(after+t-duration) <= 1e-5, "Wrong time after exit")
+        else:
+            require(after is None, "Unsuccessful exit counted as arrival")
+    else:
+        require(after is None, "Missing exit event")
+    if points is not None:
+        center, axis, threshold = plane
+        margin = (points - center) @ axis - threshold
+        i = len(points) if t is None else round(t / DT)
+        require((margin[:i] <= error).all() and
+                (t is None or (abs(t-i*DT) < 1e-5 and margin[i] >= -error)), "Exit and path disagree")
+
+
+def check_display_scans(row):
+    """Bound the decimated viewer by the full-rate counts, including the terminal decision."""
+    scans = row["scans_cm"]
+    total = row["decision_count"]
+    require(type(total) is int and total > 1 and len(scans) == 1+(total+1)//3,
+            "Missing or duplicated display exposure")
+    require(all(len(s) == 37 and math.isfinite(s[0]) and all(type(x) is int and -1 <= x <= 600
+                for x in s[1:]) and max(s[1:]) >= 0 for s in scans), "Malformed sector encoding")
+    require(0 <= scans[0][0] == row["trace"][0][0] and scans[-1][0] <= row["nav_s"]+.0001 and
+            all(a[0] < b[0] for a, b in zip(scans, scans[1:])), "Invalid exposure time")
+    missing = sum(s[1:].count(-1) for s in scans)
+    capped = sum(s[1:].count(600) for s in scans)
+    # Each omitted decision has at least one qualifying return. Quantization
+    # below the cap is limited to 599 cm, so 600 always means an observed cap.
+    unseen = total-len(scans)
+    dm = row["missing_sectors"]-missing
+    dc = row["capped_returns"]-capped
+    require(0 <= dm <= 35*unseen and 0 <= dc and dm+dc <= 36*unseen,
+            "Displayed sectors contradict full-rate counts")
+
+
+def check_paths(name, rows, bank, isaac=None):
+    """Check portable summaries and replay paths in either acquisition."""
+    for row in rows:
+        pts = np.array(row["trace"])
+        require(pts.ndim == 2 and pts.shape[1] == 4 and len(pts) >= 10 and np.isfinite(pts).all()
+                and (np.diff(pts[:, 0]) >= 0).all() and abs(pts[-1, 0] - row["nav_s"]) < .0001
+                and abs(math.dist(pts[-1, 1:3], bank[row["layout"]]["goal"]) - row["goal_m"]) < .00003,
+                "Invalid trajectory")
+        verify_exit(row, bank[row["layout"]], pts[:, 1:3] if name == "Isaac" else None, .00001)
+        if row["outcome"] == "success":
+            require(row["goal_m"] <= .35001 and row["nav_s"] <= 24.00001, "Invalid arrival")
+        elif row["outcome"] == "timeout":
+            require(24. <= row["nav_s"] <= 24.3, "Short timeout")
+        else:
+            require(row["outcome"] == "collision", "Unknown outcome")
+        if name == "Isaac":
+            item = next(r for r in isaac["cases"] if r["layout"] == row["layout"] and r["method"] == row["method"])
+            require(all(row[k] == v for k, v in item.items()) and len(pts) == row["steps"]+1, "Pair mismatch")
+        else:
+            require(row["platform_sha256"] == pm.SPEC_HASH and row["profile"] == "qingyun2"
+                    and row["px4_moving_refs"] >= 8 and row["max_cloud_age_s"] <= .15
+                    and row["max_sensor_error_m"] <= 1e-5 and row["max_replay_error"] <= 2e-5
+                    and row["input_width"] == pm.OBS_WIDTH and row["flags_checked"] == 36*row["decision_count"]
+                    and min(row["guard_steps"], row["retreat_steps"], row["missing_sectors"], row["capped_returns"]) >= 0
+                    and 0 <= row["missing_sectors"] + row["capped_returns"] <= row["flags_checked"]
+                    and 0 <= row["retreat_steps"] + row["guard_steps"] <= row["decision_count"]
+                    and row["cloud_samples"] == math.ceil(row["decision_count"]/40)
+                    and row["acknowledgements"] == 3 and row["max_gap_s"] <= 1.5
+                    and row["voltage"][0] > 0 and row["power_count"] > 10, "Gazebo evidence")
+            check_display_scans(row)
+
+
 def verify(obj, study=HERE / "Fixtures"):
     """Check the portable record without reading or claiming to check private flight logs."""
-    require(obj["schema"] == "qingyun-review/1" and obj["platform_sha256"] == pm.SPEC_HASH
+    require(obj["schema"] == "qingyun-review/2" and obj["platform_sha256"] == pm.SPEC_HASH
             and obj["selection"] == selection(study) and obj["layouts"] == [BANK[k] for k in ORDER], "Review identity")
     isaac, gazebo = obj["isaac"], obj["gazebo"]
     require(len(isaac["cases"]) == 318 and len({(r["layout"], r["method"]) for r in isaac["cases"]}) == 318,
@@ -244,34 +348,27 @@ def verify(obj, study=HERE / "Fixtures"):
             require(len(items) == size == expected["n"] and all(totals[k] == expected[k]
                     for k in ("success", "timeout", "collision")), "Isaac labels")
             require(all(r["steps"] in range(1, HORIZON+1) and (r["outcome"] != "timeout" or r["steps"] == HORIZON)
+                        and min(r["guard_steps"], r["retreat_steps"], r["missing_sectors"], r["capped_returns"]) >= 0
+                        and 0 <= r["guard_steps"] + r["retreat_steps"] <= r["steps"]
+                        and 0 <= r["missing_sectors"] + r["capped_returns"] <= 36*r["steps"]
                         and (r["outcome"] != "success" or r["goal_m"] <= pm.NAV["goal_m"]+.00001)
                         for r in items), "Invalid Isaac summary")
+    other = {r["id"]: r for r in isaac["other_layouts"]}
+    rows = [r for r in isaac["cases"] if r["split"] != "paired"]
+    require(len(other) == 100 and len(isaac["paths_mm"]) == len(rows) == 300 and
+            {(r["layout"], r["method"]) for r in rows} == {(k,m) for k in other for m in METHODS},
+            "Incomplete review paths")
+    for row, path in zip(rows, isaac["paths_mm"], strict=True):
+        pts = np.asarray(path, dtype=float) * .001
+        layout = other[row["layout"]]
+        require(pts.shape == (row["steps"]+1, 2) and np.isfinite(pts).all() and
+                np.linalg.norm(np.diff(pts, axis=0), axis=1).max() <= .1015 and
+                math.dist(layout["start"], pts[0]) <= .00072 and
+                abs(math.dist(layout["goal"], pts[-1])-row["goal_m"]) <= .00072, "Wrong display path")
+        verify_exit(row, layout, pts, .00072)
     for name, rows in (("Isaac", isaac["paired"]), ("Gazebo", gazebo["cases"])):
         require(len(rows) == 18 and {(r["layout"], r["method"]) for r in rows} == matrix(), name+" paired coverage")
-        for row in rows:
-            pts = np.array(row["trace"])
-            require(pts.ndim == 2 and pts.shape[1] == 4 and len(pts) >= 10 and np.isfinite(pts).all()
-                    and (np.diff(pts[:, 0]) >= 0).all() and abs(pts[-1, 0] - row["nav_s"]) < .0001
-                    and abs(math.dist(pts[-1, 1:3], BANK[row["layout"]]["goal"]) - row["goal_m"]) < .00003,
-                    "Invalid trajectory")
-            if row["outcome"] == "success":
-                require(row["goal_m"] <= .35001 and row["nav_s"] <= 24.00001, "Invalid arrival")
-            elif row["outcome"] == "timeout":
-                require(24. <= row["nav_s"] <= 24.3, "Short timeout")
-            else:
-                require(row["outcome"] == "collision", "Unknown outcome")
-            if name == "Isaac":
-                item = next(r for r in isaac["cases"] if r["layout"] == row["layout"] and r["method"] == row["method"])
-                require(all(row[k] == v for k, v in item.items()) and len(pts) == row["steps"]+1, "Pair mismatch")
-            else:
-                require(row["platform_sha256"] == pm.SPEC_HASH and row["profile"] == "qingyun2"
-                        and row["px4_moving_refs"] >= 8 and row["max_cloud_age_s"] <= .15
-                        and row["max_sensor_error_m"] <= 1e-5 and row["max_replay_error"] <= 2e-5
-                        and row["cloud_samples"] == math.ceil(row["decision_count"]/40)
-                        and row["acknowledgements"] == 3 and row["max_gap_s"] <= 1.5
-                        and row["voltage"][0] > 0 and row["power_count"] > 10, "Gazebo evidence")
-                require(len(row["scans_cm"]) >= 2 and all(len(s) == 37 and all(type(x) is int and -1 <= x <= 600
-                        for x in s[1:]) for s in row["scans_cm"]), "Malformed sector encoding")
+        check_paths(name, rows, BANK, isaac)
     require(gazebo["counts"] == summarize(gazebo["cases"]), "Gazebo totals")
     return True
 
@@ -279,11 +376,18 @@ def verify(obj, study=HERE / "Fixtures"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--study", type=Path, default=HERE / "Fixtures")
-    parser.add_argument("--isaac", type=Path, required=True)
-    parser.add_argument("--cpu", type=Path, required=True)
+    parser.add_argument("--isaac", type=Path)
+    parser.add_argument("--check-baseline", type=Path)
+    parser.add_argument("--cpu", type=Path)
     parser.add_argument("--isaac-only", action="store_true")
     parser.add_argument("--frozen", type=Path)
     parser.add_argument("--current", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--check", action="store_true")
-    build(parser.parse_args())
+    args = parser.parse_args()
+    if args.check_baseline:
+        verify_baseline(args.check_baseline)
+    elif args.isaac and args.cpu:
+        build(args)
+    else:
+        parser.error("Supply --isaac and --cpu, or --check-baseline")

@@ -9,7 +9,7 @@ import numpy as np
 import approach
 import controller
 import frozen
-from platform_model import NAV, POINTS, RADIUS, STOP, project
+from platform_model import NAV, POINTS, RADIUS, STOP, project, retreat, validate_observation
 
 
 class Sensor:
@@ -47,10 +47,9 @@ class Sensor:
 
 
 def action(method, obs):
+    validate_observation(obs)
     if method != "APF":
         return controller.action(method, obs)
-    if len(obs) != 40 or not all(map(math.isfinite, obs)):
-        raise ValueError("Invalid observation")
     gx, gy = obs[36]*12, obs[37]*12
     d = math.hypot(gx, gy)
     if d <= NAV["goal_m"]:
@@ -71,20 +70,24 @@ class PlatformTracker:
         self.velocity = (0., 0.)
         self.ref = None
         self.projected = 0
+        self.retreat_steps = 0
         self.max_delta = 0.
 
     def step(self, method, obs, estimate, dt):
         if method not in ("APF", "PPO") or not 0 < dt <= .25:
             raise ValueError("Invalid platform comparison")
         raw = action(method, obs)
-        guard = int(min(obs[:36])*NAV["policy_range_m"] <= STOP)
         dt = min(dt, .12)
-        if self.ref is None or guard:
-            self.ref = tuple(estimate)
-        if guard:
-            self.velocity = (0., 0.)
+        correction = retreat(obs, raw, self.velocity, dt)
+        guard = int(correction == (0., 0.))
+        if correction is not None:
+            self.ref = tuple(a+b*dt for a, b in zip(estimate, correction))
+            self.velocity = correction
+            self.retreat_steps += 1-guard
             return raw, self.velocity, self.ref, guard
-        init = frozen.limit(raw, self.velocity, obs, dt)
+        if self.ref is None:
+            self.ref = tuple(estimate)
+        init = frozen.limit(raw, self.velocity, obs[:40], dt)
         buffer = STOP + .07
         horizon = approach.HORIZON
         limits = [(x, y, max(0., (r*6-buffer)/horizon))

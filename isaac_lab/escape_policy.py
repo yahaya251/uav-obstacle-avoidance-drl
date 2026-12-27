@@ -10,7 +10,10 @@ class _ExportedPolicy:
     def __init__(self, path):
         data = json.loads(path.read_bytes())
         self.layers = []
-        spec = ((128, 40, "tanh"), (128, 128, "tanh"), (2, 128, "clip"))
+        self.width = data.get("input_width", 40)
+        if self.width not in (40, 76):
+            raise ValueError("Unknown navigation interface")
+        spec = ((128, self.width, "tanh"), (128, 128, "tanh"), (2, 128, "clip"))
         for layer, (size, inputs, activation) in zip(data["layers"], spec, strict=True):
             w = torch.tensor(layer["weight"], dtype=torch.float32, device="cpu")
             b = torch.tensor(layer["bias"], dtype=torch.float32, device="cpu")
@@ -39,12 +42,14 @@ class EscapePolicy:
         self.device = torch.device(device)
         if checkpoint.suffix.lower() == ".json":
             self.model = _ExportedPolicy(checkpoint)
+            self.width = self.model.width
         elif checkpoint.suffix.lower() == ".zip":
             from stable_baselines3 import PPO
 
             self.model = PPO.load(checkpoint, device="cpu")
-            if self.model.observation_space.shape != (40,) or self.model.action_space.shape != (2,):
-                raise ValueError("Expected the original 40-to-2 navigation interface")
+            if self.model.observation_space.shape not in ((40,), (76,)) or self.model.action_space.shape != (2,):
+                raise ValueError("Expected the 40D or 76D navigation interface")
+            self.width = self.model.observation_space.shape[0]
             self.model.policy.set_training_mode(False)
         else:
             raise ValueError("Expected an exported actor JSON or a local SB3 ZIP archive")
@@ -57,9 +62,9 @@ class EscapePolicy:
 
     @torch.no_grad()
     def act(self, policy_obs: torch.Tensor):
-        if policy_obs.shape != (self.count, 40):
+        if policy_obs.shape not in ((self.count, self.width), (self.count, 76)):
             raise ValueError("Call reset with the current batch size before inference")
-        data = policy_obs.detach().cpu().numpy()
+        data = policy_obs[:, :self.width].detach().cpu().numpy()
         import numpy as np
         if not np.isfinite(data).all():
             raise ValueError("Invalid input")

@@ -30,7 +30,7 @@ def segment_gap(layout, p, q):
     return float(min(gaps))
 
 
-def episode(layout, name, model):
+def episode(layout, name, model, *, allow_retreat=True):
     if model:
         controller.HERE = model.parent
         controller.actor.cache_clear()
@@ -39,6 +39,7 @@ def episode(layout, name, model):
     goal = np.array(layout["goal"], dtype=float)
     history = [p.tolist()]
     guard, missing, blind, length, frames = 0, 0, 0, 0., 0
+    retreats = capped = 0
     nearest = segment_gap(layout, p, p)
     outcome = "timeout"
     horizon = round(pm.NAV["horizon_s"] / pm.DT)
@@ -48,12 +49,17 @@ def episode(layout, name, model):
         if not counts.sum():
             raise ValueError("Invalid height band")
         missing += int(np.count_nonzero(counts == 0))
+        capped += int(np.count_nonzero((counts > 0) & (ranges == pm.NAV["policy_range_m"])))
         blind += alarms
         frames += 1
-        obs = [*(ranges / pm.NAV["policy_range_m"]), *((goal-p)/pm.NAV["position_scale_m"]), *v]
+        obs = [*(ranges / pm.NAV["policy_range_m"]), *((goal-p)/pm.NAV["position_scale_m"]), *v, *(counts > 0).astype(float)]
         raw = sensor_link.action("PPO" if model else "APF", obs)
-        stopped = bool(ranges.min() <= pm.STOP)
-        v = np.zeros(2) if stopped else np.array(frozen.limit(raw, v, obs, pm.DT))
+        correction = pm.retreat(obs, raw, v, pm.DT)
+        if not allow_retreat and correction is not None:
+            correction = (0., 0.)
+        stopped = correction == (0., 0.)
+        retreats += int(correction is not None and not stopped)
+        v = np.array(correction if correction is not None else frozen.limit(raw, v, obs[:40], pm.DT))
         guard += int(stopped)
         q = p + pm.DT * v
         nearest = min(nearest, segment_gap(layout, p, q))
@@ -66,17 +72,9 @@ def episode(layout, name, model):
         if math.dist(p, goal) <= pm.NAV["goal_m"]:
             outcome = "success"
             break
-        if stopped:
-            # Identical position, zero velocity, same exposure and an absorbing guard.
-            # Preserve all 240 decisions and full timeout even in a static deadlock.
-            remaining = horizon - step
-            history.extend([p.tolist()] * remaining)
-            guard += remaining
-            missing += remaining * int(np.count_nonzero(counts == 0))
-            blind += remaining * alarms
-            break
     return dict(layout=layout["id"], method=name, outcome=outcome, steps=len(history)-1,
                 goal_m=math.dist(p, goal), path_m=length, min_clearance_m=nearest, guard_steps=guard,
+                retreat_steps=retreats, capped_returns=capped,
                 missing_sectors=missing, blind_hits=blind, computed_exposures=frames, path=history)
 
 
