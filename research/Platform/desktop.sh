@@ -7,6 +7,7 @@ folder="$(pwd -P)"
 [[ "$HOME" == /home/uav && "$folder" == "$HOME"/uav-nav-runtime/fst/gui-qy-*/Display ]]
 grep -qa 'linux,dummy-virt' /sys/firmware/devicetree/base/compatible
 sha256sum --check --quiet checksums
+/usr/bin/python3 -B play.py --check
 review(){
   python3 -B - <<'PY'
 from pathlib import Path
@@ -40,7 +41,8 @@ PY
 case "$1" in
  check) review ;;
  summary) review; read -r -p 'Press Enter to close this summary.' _ || true ;;
- play) review; bash ./run.sh ;;
+ play) review; bash ./run.sh fixed ;;
+ orbit) review; bash ./run.sh orbit ;;
  install)
    review
    d="$(xdg-user-dir DESKTOP)"
@@ -48,7 +50,7 @@ case "$1" in
    dir="$d/Qingyun-2 Simulation"
    [[ ! -L "$dir" ]]
    mkdir -p "$dir"
-   for option in "01 Check records" "02 Play Gazebo scenes";do
+   for option in "01 Check records" "02 Play Gazebo scenes" "03 Inspect Gazebo in 3D";do
      item="$dir/$option.desktop"
      # Respect the original managed launcher path on an existing desktop.
      if [[ "$option" == 02* && -f "$dir/02 Play six Gazebo scenes.desktop" ]];then
@@ -59,6 +61,7 @@ case "$1" in
      mode=summary
      icon=utilities-terminal
      if [[ "$option" == 02* ]];then mode=play;icon=media-playback-start;fi
+     if [[ "$option" == 03* ]];then mode=orbit;icon=applications-graphics;fi
      cat > "$item" <<EOF
 [Desktop Entry]
 Type=Application
@@ -75,7 +78,7 @@ EOF
      desktop-file-validate "$item"
      gio set "$item" metadata::trusted true
    done
-   echo "Installed two simulation actions under $dir"
+   echo "Installed three simulation actions under $dir"
    ;;
- *) echo 'Expected install, check, summary or play.' >&2;exit 2 ;;
+ *) echo 'Expected install, check, summary, play or orbit.' >&2;exit 2 ;;
 esac

@@ -38,8 +38,9 @@ def create(page, output, study):
     data = dict(verified=True, profile="qingyun2", layouts=layouts, flights=pairs,
                 vehicle=PROFILE, platform_sha256=result["platform_sha256"], runs=runs)
     files = {"pairs.json": compact(data).encode("ascii"), "desktop.sh": (HERE / "desktop.sh").read_bytes()}
-    for key in ("paint.cc", "show.py", "run.sh"):
-        files[key] = (HERE.parent / "FlightStudy/Display" / key).read_bytes()
+    for key in ("build.sh", "run.sh", "play.py", "QingyunReplay.cc",
+                "FixedView.hh", "QingyunReplay.qml", "Overlay.qml"):
+        files[key] = (HERE / "Replay" / key).read_bytes()
     for key in ("arena.py", "screen.py"):
         files[key] = (HERE.parent / "CrossSim/Guest" / key).read_bytes()
     files["checksums"] = "".join(hashlib.sha256(b).hexdigest()+"  "+name+"\n"

@@ -24,7 +24,7 @@ jobs:
           python -m uav_nav.checks --output runs/core-checks
           bash -n simulation/run.sh
           for script in setup/ubuntu-desktop/*.sh setup/flight-guest/*.sh setup/windows/demo/*.sh \
-                        setup/bootstrap-ubuntu.sh research/Platform/desktop.sh research/FlightStudy/{Desktop,Display,Sim}/*.sh; do
+                        setup/bootstrap-ubuntu.sh research/Platform/desktop.sh research/Platform/Replay/*.sh research/FlightStudy/{Desktop,Display,Sim}/*.sh; do
             bash -n "$script"
           done
           python -m py_compile setup/ubuntu-desktop/save-qemu-display.py setup/flight-guest/prepare_seed.py \
@@ -37,6 +37,7 @@ jobs:
           python -m uav_nav.benchmark verify runs/smoke
           python -B -I research/Platform/test_tensor.py -v
           python -B -I research/Platform/test_platform.py -v
+          python -B -I research/Platform/test_playback.py -v
           python -B -I research/Platform/check_diagnostics.py
           python -B -I research/Platform/contrasts.py --check
           python -B -I research/Platform/loss_view.py --check

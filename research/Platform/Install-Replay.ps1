@@ -6,7 +6,7 @@ $ErrorActionPreference='Stop'
 $top=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 . (Join-Path $top 'research\FlightStudy\Host.ps1')
 . (Join-Path $top 'setup\flight-guest\Guest.ps1')
-if($Plan){Write-Host 'Install the two Qingyun-2 replay shortcuts in the managed Ubuntu desktop. No flight commands.';return}
+if($Plan){Write-Host 'Install three Qingyun-2 replay shortcuts in the managed Ubuntu desktop. No flight commands.';return}
 $id=[guid]::NewGuid().ToString('N').Substring(0,10)
 $temp=Join-Path $top "research\FlightStudy\Runs\gui-qy-$id"
 $remote="uav-nav-runtime/fst/gui-qy-$id"

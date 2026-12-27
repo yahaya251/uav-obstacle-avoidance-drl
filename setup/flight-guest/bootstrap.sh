@@ -44,6 +44,7 @@ if [[ "$mode" != check ]]; then
         bash "$setup/bootstrap-ubuntu.sh" install
         sudo --preserve-env=DEBIAN_FRONTEND,NEEDRESTART_MODE apt-get install -y \
             build-essential pkg-config python3-venv python3-numpy \
+            libgz-gui8-dev libgz-rendering8-dev qtbase5-dev-tools qtdeclarative5-dev qtquickcontrols2-5-dev \
             python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 fonts-dejavu-core \
             xdg-utils xdg-user-dirs desktop-file-utils libglib2.0-bin dbus-user-session \
             libgl1-mesa-dri util-linux procps
@@ -68,10 +69,11 @@ export PYTHONDONTWRITEBYTECODE=1
 [[ -x "$project/install/xrce/bin/MicroXRCEAgent" ]] || die 'Missing Micro XRCE-DDS Agent.'
 [[ -r "$project/ros2_ws/install/setup.bash" ]] || die 'Missing px4_msgs overlay.'
 [[ -r /usr/share/gz/gz-sim8/worlds/multicopter_velocity_control.sdf ]] || die 'Missing Gazebo Harmonic examples.'
-for tool in gz g++ pkg-config xdg-open xdg-user-dir gio desktop-file-validate flock systemd-run pgrep; do
+for tool in gz g++ moc rcc pkg-config xdg-open xdg-user-dir gio desktop-file-validate flock systemd-run pgrep; do
     command -v "$tool" >/dev/null || die "Missing $tool."
 done
 pkg-config --print-errors --exists gz-transport13 gz-msgs10 gz-sim8 gz-plugin2
+pkg-config --print-errors --exists gz-gui8 gz-rendering8 Qt5Core Qt5Qml Qt5Quick Qt5QuickControls2
 python3 -B -c 'from pyulog import ULog; import numpy; from pymavlink import mavutil'
 /usr/bin/python3 -B -c 'import cairo,gi,gz.transport13; gi.require_version("Gtk","3.0"); from gi.repository import Gtk'
 (

@@ -281,7 +281,19 @@ Run-Qingyun.cmd -Mode Audit -Run qy02
 
 To collect the extra nine flights, include `-WithRegression` on the original Full command or run `Run-Qingyun.cmd -Mode Regression -Run qy02` after step 08. For the second option, keep the same ID. Repeating step 12 verifies existing logs. It never replaces a capture. Review the additional flights using `Run-Transfer-Review.cmd -Run qy02`. Use `Run-Loss-Review.cmd -Run qy02` to view the results of step 11.
 
-Outputs are under `research/FlightStudy/Runs/<name>` and `<name>-prior`. Open `review/Review.html` for that run. Repeat Audit on the same ID to check the stored result. The standalone viewer has no control channel. Step 11 writes `kit-loss/Loss.html` and step 12 writes `transfer/Transfer.html`. `Run-Qingyun-Ubuntu.cmd` installs the **Qingyun-2 Simulation** shortcuts and replays run 1 and the three additional layouts when available in a separate Gazebo world. The Ubuntu desktop actions **01 Check records** and **02 Play Gazebo scenes** are display-only. The released replay covers nine scenes. A local run with only the primary campaign covers six. Use `-NonInteractive` to install without playing. Start the display after acquisition to avoid competing for guest resources.
+Outputs are under `research/FlightStudy/Runs/<name>` and `<name>-prior`. Open `review/Review.html` for that run. Repeat Audit on the same ID to check the stored result. The standalone viewer has no control channel. Step 11 writes `kit-loss/Loss.html` and step 12 writes `transfer/Transfer.html`. `Run-Qingyun-Ubuntu.cmd` installs the **Qingyun-2 Simulation** shortcuts and replays run 1 and the three additional layouts when available in a separate Gazebo world. All three Ubuntu desktop actions are display-only. The released replay covers nine scenes. A local run with only the primary campaign covers six. Use `-NonInteractive` to install without playing. Start the display after acquisition to avoid competing for guest resources.
+
+### Compare trajectories in Gazebo
+
+Open **Qingyun-2 Simulation** on the Ubuntu desktop.
+
+1. **01 Check records** validates the package and prints the two navigation outcomes for each layout.
+2. **02 Play Gazebo scenes** draws the measured horizontal motion from above. This is the default for a demonstration. Read time, goal gap and height separately for each vehicle. Pink is APF, cyan is the selected PPO and green is the goal. One controller can finish while the other continues. The moving replay preserves timeouts.
+3. **03 Inspect Gazebo in 3D** opens the same pair on adjacent 12 m floors. The model is level, with rotor and LiDAR geometry from the simulation profile. Use the Gazebo camera to examine the flight height and detour. On software graphics the 3D display can take longer than the navigation interval. The viewer may combine up to five samples per display update, retaining the intervening trail points and both endpoints.
+
+The [replay plugin](Replay/QingyunReplay.cc) runs inside Gazebo Sim 8. The [top view](Replay/FixedView.hh) uses Qt software drawing. The 3D view moves a fixed set of scene objects from the [Gazebo GUI render event](https://gazebosim.org/api/sim/8/rendering_plugins.html). Both views read the same [sample table](Replay/play.py) with a 0.16 s spacing. Each display uses a separate Gazebo partition without PX4 or control messages. The logs retain measured navigation times. Replays add no flights to the results.
+
+On first use the guest compiles the plugin. The launcher waits for a changing display timestamp before reporting success. Reopening an active mode requests its own window and checks progress. The top view saves two rotations of pose receipts for inspection. Its time axis targets the original navigation speed. Heavy load or hiding a window can delay GUI updates. Run `python -B -I research/Platform/test_playback.py -v` on the host to verify the packaged source poses, endpoint holds and six-scene fallback.
 
 ## Query a flight without changing the experiment
 

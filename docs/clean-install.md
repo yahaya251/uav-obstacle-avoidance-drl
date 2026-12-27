@@ -54,10 +54,12 @@ The host Python environment is normally `.venv-planar`. `UAV_PLANAR_VENV` and `U
 | `Run-Flight-3D.cmd`, `Run-Flight-Review.cmd`, `Run-Isaac-Review.cmd` | Offline recording. The last shortcut starts on Isaac Lab. |
 | `Check-Project.cmd`, `Run-Flight-Log.cmd` | Check the published review, or open the searchable flight index. |
 | `Run-PPO-Compare.cmd` | Live paired Isaac Lab display. Reuses a running display with the same actor and profile. |
-| `Install-Ubuntu-Steps.cmd`, `Run-Gazebo-Flight.cmd` | Install the two desktop actions, or install and play the first recorded Gazebo comparison and the three extra layouts when available. |
+| `Install-Ubuntu-Steps.cmd`, `Run-Gazebo-Flight.cmd` | Install the three desktop actions, or install and play the first recorded Gazebo comparison and the three extra layouts when available. |
 | `Run-Live-Flight.cmd -Run extra01 -Case staggered-50012+PPO` | Capture and verify one simulator diagnostic. The default is the single post with the selected actor. Choose any paired ID with `+PPO` or `+APF`. Excluded from the comparison. |
 
-For the complete presentation of an audited campaign, run `Run-Complete-Demo.cmd -Run example01`. This selects its recorded paths for both the browser and Ubuntu. The live Isaac Lab window computes new demonstration movements with that campaign's actor. Existing windows remain open. The two desktop launchers always point to the most recently installed package. To restore the published first round use `Install-Ubuntu-Steps.cmd` with no run argument.
+For the complete presentation of an audited campaign, run `Run-Complete-Demo.cmd -Run example01`. This selects its recorded paths for both the browser and Ubuntu. The live Isaac Lab window computes new demonstration movements with that campaign's actor. Existing windows remain open. The three desktop launchers always point to the most recently installed package. To restore the packaged first round use `Install-Ubuntu-Steps.cmd` with no run argument.
+
+On the Ubuntu desktop, open **Qingyun-2 Simulation**. Choose **01 Check records** for the outcome table, **02 Play Gazebo scenes** for the timed top view, or **03 Inspect Gazebo in 3D** for the perspective view. Use 02 during presentations on software graphics. It displays position, time, goal gap and height from the recorded flights. The 3D view may advance more slowly. The local C++ plugin builds on the first launch. Leave the terminal open during the build. Run `bash setup/flight-guest/bootstrap.sh check` inside the managed guest if it reports missing build tools. See the [playback notes](../research/Platform/README.md#compare-trajectories-in-gazebo).
 
 For new measurements use `Run-Qingyun` modes. A positional number on a compatibility launcher, an explicit `-Study` or a historical option such as `-UseExistingResults` selects the earlier experiment. Keep its names, reports and measurements separate.
 

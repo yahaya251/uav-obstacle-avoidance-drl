@@ -54,7 +54,7 @@ Run-Qingyun-Steps.cmd -Plan
 | Present all three views | `Run-Complete-Demo.cmd` | Browser and Gazebo replays plus live Isaac Lab. Use `-Run qy01` for an audited local run. |
 | Choose a stage | `Run-Qingyun-Steps.cmd` | Twelve numbered actions |
 | Watch live policy decisions | `Run-Qingyun-Isaac.cmd` | Continuous APF and retrained PPO comparison on a configured NVIDIA host |
-| Replay Gazebo motion | `Run-Qingyun-Ubuntu.cmd` | Two desktop shortcuts and the recorded comparison in the managed Ubuntu guest |
+| Replay Gazebo motion | `Run-Qingyun-Ubuntu.cmd` | Three guest shortcuts for record checks, top-view playback and 3D inspection |
 | Collect fresh evidence | `Run-Qingyun-Full.cmd -Run qy01` | CPU reference, Isaac Lab, scan-loss checks, finite display check, 18 new PX4 SITL flights and an audit |
 | Include three additional rooms | `Run-Qingyun-Full.cmd -Run qy02 -WithRegression` | All of the above evaluation steps and nine extra closed-loop flights |
 | Reopen that result | `Run-Qingyun.cmd -Run qy01` | Checked local review for that run |
