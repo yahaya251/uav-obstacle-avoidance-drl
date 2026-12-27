@@ -1,6 +1,6 @@
 # UAV obstacle avoidance project and run guide
 
-> This guide covers the planar benchmark and passive monitor. For closed-loop PX4 simulation, see the [project walkthrough](project-explained.md) and [Windows and Ubuntu instructions](clean-install.md).
+> The current [Qingyun-2 and Mid-360 experiment](../research/Platform/README.md) uses the `Run-Qingyun` launchers. This page covers the earlier planar benchmark and passive flight stack. See the [closed-loop walkthrough](project-explained.md) and [installation instructions](clean-install.md) for the flight tests.
 
 This project evaluates local multirotor navigation in unknown static obstacle layouts. It uses a shared observation and motion contract for controller comparisons, and a separate passive simulation to validate the ROS 2, Gazebo, and PX4 data chain. Start each command from the root of the repository checkout unless a step specifies another location.
 

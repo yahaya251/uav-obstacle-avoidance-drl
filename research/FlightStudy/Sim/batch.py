@@ -15,11 +15,15 @@ for name in queue:
     layout,method=name.split("+")
     if method not in ("PPO","APF","PPO-v1") or layout not in bank:raise RuntimeError("Unknown simulation case")
 flags=sp.check_output(["pkg-config","--cflags","--libs","gz-sim8","gz-plugin2"],text=True).split()
-print("Building the wall-clock pacer for the project guest",flush=True)
-sp.run(["g++","-std=c++17","-shared","-fPIC","-O0","pace.cc","-o","libWiaPace.so",*flags],check=True)
-flags=sp.check_output(["pkg-config","--cflags","--libs","gz-transport13","gz-msgs10"],text=True).split()
-print("Building the read-only native pose and contact observer",flush=True)
-sp.run(["g++","-std=c++17","-shared","-fPIC","-O1","observe.cc","-o","observe.so",*flags],check=True)
+if (D/"qingyun2.json").is_file():
+    import build_platform
+    build_platform.build(D)
+else:
+    print("Building the wall-clock pacer for the project guest",flush=True)
+    sp.run(["g++","-std=c++17","-shared","-fPIC","-O0","pace.cc","-o","libWiaPace.so",*flags],check=True)
+    flags=sp.check_output(["pkg-config","--cflags","--libs","gz-transport13","gz-msgs10"],text=True).split()
+    print("Building the read-only native pose and contact observer",flush=True)
+    sp.run(["g++","-std=c++17","-shared","-fPIC","-O1","observe.cc","-o","observe.so",*flags],check=True)
 results=D/"records"
 results.mkdir()
 issues=[]

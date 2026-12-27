@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Qingyun-2 | Flight review</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#0a131b;--surface:#101f2b;--fg:#e8f1f7;--muted:#a6bbca;--line:#2b4151;--mint:#64ead0;--rose:#ffa493;--blue:#88b5ff;--gold:#ffcf7c}
+body{margin:0;background:var(--bg);font:15px/1.45 "Segoe UI",Arial,sans-serif;color:var(--fg);font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1550px;padding:22px clamp(12px,3vw,44px) 38px}
+header,.row,nav,.controls,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+header,.row{justify-content:space-between}header{margin-bottom:17px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,34px);font-weight:640;letter-spacing:-.9px}
+h2{font-size:18px;font-weight:600}h3{font-size:16px}
+.eyebrow{color:var(--mint);font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700}
+.sub,small{color:var(--muted);font-size:13px}.pill{color:var(--gold);border:1px solid #62563e;border-radius:5px;padding:6px 10px;font-size:12px;background:#29261d}
+nav{border-block:1px solid var(--line);padding:10px 0;margin:0 0 15px;gap:7px}
+button,select,.toggle{appearance:none;border:1px solid var(--line);border-radius:6px;background:#152734;color:#dce6ee;font:inherit;font-weight:550;font-size:14px;padding:8px 12px;cursor:pointer;min-height:38px}
+button:hover,select:hover{background:#213e51}
+button.on,button[aria-pressed=true]{background:#1d443f;color:var(--mint);border-color:#377069}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+select{appearance:auto;padding:6px 7px}option{background:var(--surface)}input{accent-color:var(--mint);cursor:pointer}
+#pause{background:var(--mint);color:#082523;font-weight:700;min-width:78px}
+.right{margin-left:auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(295px,340px);gap:16px;align-items:stretch}
+.map,aside{border-radius:10px;border:1px solid var(--line);background:var(--surface);overflow:hidden}
+.map{display:flex;flex-direction:column}
+.bar{justify-content:space-between;padding:13px 17px 10px;font-size:13px}
+.canvasbox{background:radial-gradient(ellipse at center,#1a3041 0%,#0c1924 76%);position:relative;flex:auto;min-height:clamp(435px,57vh,780px)}
+canvas{display:block;width:100%;height:100%}
+#world{position:absolute;touch-action:none;cursor:grab;inset:0}
+#world:active{cursor:grabbing}
+#hud{position:absolute;pointer-events:none;top:14px;left:16px}
+#clock{font-size:22px;font-weight:650;letter-spacing:.4px}
+#stageTag{color:var(--muted);font-size:12px}
+#viewtools{position:absolute;bottom:12px;left:14px;display:flex;gap:5px}
+#viewtools button{font-size:12px;padding:5px 10px;min-height:30px}
+#drag{text-align:right;position:absolute;bottom:16px;right:14px;font-size:12px;color:var(--muted);pointer-events:none}
+.controls{padding:12px 15px}#scrub{min-width:70px;flex:1}
+aside{padding:15px 16px}.kpi{padding:13px 0;border-bottom:1px solid var(--line)}
+.kpi b{font-size:14px}.kpi .row{gap:4px}.kpi button{padding:4px 7px;min-height:26px;font-size:11px}
+.metrics{display:flex;gap:5px;justify-content:space-between;color:var(--muted);margin-top:6px;font-size:12px}
+.metrics strong{display:block;font-size:15px;color:var(--fg);font-weight:550}
+#scanInfo{margin-top:15px}
+.scanBox{height:190px}#radar{max-width:275px;margin:auto}
+#scanNote{min-height:34px}
+.dot{display:inline-block;vertical-align:1px;width:9px;height:9px;border-radius:50%;margin-right:7px;background:currentColor}
+.key{font-size:12px;color:var(--muted);padding:7px 0;display:flex;gap:14px;flex-wrap:wrap}
+.card{border-top:1px solid var(--line);padding-top:16px;margin:20px 0 0}
+table{width:100%;font-size:14px;border-collapse:collapse;margin-top:9px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{font-size:12px;color:var(--muted);font-weight:500}
+td:first-child,th:first-child{text-align:left}td:nth-child(2),th:nth-child(2){text-align:left}
+.scroll{overflow:auto}.tag{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted)}
+.help{margin-top:14px;font-size:13px;color:var(--muted);max-width:1050px}
+#routeTitle{font-size:17px}#cycle{white-space:nowrap;font-size:13px}
+@media(max-width:980px){.grid{grid-template-columns:1fr}.canvasbox{min-height:520px}aside{display:grid;grid-template-columns:1fr 1fr;gap:14px}#scanInfo{margin:0}.right{margin-left:0}#drag{display:none}}
+@media(max-width:600px){main{padding:14px 10px}h1{font-size:24px}.grid{gap:10px}.canvasbox{min-height:425px}.bar,.controls{padding:10px}aside{display:block;padding:14px}#scanInfo{margin-top:15px}#world{min-width:0}button{font-size:13px;padding:6px 9px}#cycle{margin-right:10px}.help{font-size:12px}nav button{flex:1 1 25%;min-width:0;padding-inline:4px}nav select{max-width:100%;flex:1 1 40%;min-width:0}td,th{padding:9px 5px;font-size:12px;white-space:nowrap}}
+</style></head>
+<body><main>
+<header><div><div class="eyebrow">UAV navigation &nbsp; / &nbsp; Simulation review</div><h1>Qingyun-2 obstacle avoidance</h1><p class="sub">Mid-360 sensor model &nbsp; · &nbsp; Paired routes &nbsp; · &nbsp; 12 m × 12 m arena</p></div>
+<div class="pill">Recorded simulation &nbsp; / &nbsp; No vehicle connection</div></header>
+<nav id="scenes" aria-label="Layout"><select id="track" class="right" aria-label="Simulation track"><option value="gazebo">Gazebo + PX4 SITL</option><option value="isaac">Isaac Lab</option></select>
+<select id="pair" aria-label="Controllers"><option value="PPO">APF + retrained PPO</option><option value="PPO-frozen">APF + prior PPO</option><option value="all">All three controllers</option></select></nav>
+<div class="grid">
+<section class="map">
+<div class="bar"><h2 id="routeTitle"></h2><span id="engine" class="sub"></span></div>
+<div class="canvasbox"><canvas id="world" aria-label="Rotatable trajectory display"></canvas>
+<div id="hud"><div id="clock">0.0 s</div><div id="stageTag">Navigation time</div></div>
+<div id="viewtools"><button id="iso" aria-pressed="true">3D view</button><button id="flat" aria-pressed="false">Top view</button><button id="reset">Reset</button></div>
+<div id="drag">Drag to rotate · Scroll to zoom</div></div>
+<div class="controls"><button id="pause">Pause</button><button id="again" aria-label="Restart current scene">Restart</button><input id="scrub" type="range" min="0" max="24" step="0.0001" value="0" aria-label="Navigation time">
+<select id="speed" aria-label="Speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+<label id="cycle"><input type="checkbox" id="loop" checked> Next scene</label></div>
+</section>
+<aside><div><div class="row"><h2>Flight outcomes</h2><span class="tag">Full route</span></div>
+<div id="flights"></div></div>
+<div id="scanInfo"><div class="row"><h3 id="scanTitle">Projected returns</h3><span id="scanTime" class="sub"></span></div>
+<div class="scanBox"><canvas id="radar" aria-label="LiDAR sectors or normalized progress"></canvas></div>
+<p id="scanNote" class="sub"></p></div></aside></div>
+<div class="key"><span><i class="dot" style="color:#bbef9b"></i>Goal within 0.35 m</span><span><i class="dot" style="color:#d69a58"></i>Obstacle</span><span>Markers show position only. Tracks were flown separately.</span></div>
+<section class="card"><div class="row"><h2>All recorded outcomes</h2><span class="sub" id="selection"></span></div>
+<div class="scroll"><table><thead><tr><th>Environment</th><th>Controller</th><th>Arrivals</th><th>Timeouts</th><th>Collisions</th><th>Closed loop verified</th></tr></thead><tbody id="results"></tbody></table></div>
+<p class="help" id="provenance"></p>
+<p class="help">A navigation timeout remains a failure even if the flight stack was healthy. The six paired routes are demonstrations. The 60 standard layouts and 40 varied concave layouts are reported separately. All comparisons use the same 40 input values. Data come from simulation only.</p>
+<p class="help">Gazebo uses a rigid-body proxy, simulated battery, bounded-world ray intersections and ROS 2 / PX4 feedback. Isaac Lab uses fixed-height kinematics. The 2.245 kg nominal mass, approximate mount translation, actuator response and beam pattern require independent calibration. No measured hardware performance is implied.</p></section>
+</main><script>
+'use strict';
+const D=__DATA__;
+const air=__AIR__;
+const $=s=>document.getElementById(s);
+const names=['Open','Single post','Corridor','Staggered','Recess A','Recess B'];
+const colors={'APF':'#ffa493','PPO':'#64ead0','PPO-frozen':'#88b5ff'};
+const labels={'APF':'APF','PPO':'PPO · retrained','PPO-frozen':'PPO · prior'};
+const statusLabel={success:'Arrived',timeout:'Timeout',collision:'Collision'};
+const methods=['PPO','APF','PPO-frozen'], pi=Math.PI;
+let index=0, stamp=0, duration=0, az=-.2, pitch=.97, zoom=1, paused=false, tracks=[], focus='PPO', hold=0;
+const clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
+const fmt=t=>t.toFixed(2)+' s';
+function position(pts,t){
+ let a=0,b=pts.length-1;
+ while(a+1<b){let j=(a+b)>>1;if(pts[j][0]<=t)a=j;else b=j}
+ if(t<=pts[0][0])return pts[0].slice(1);if(t>=pts[b][0])return pts[b].slice(1);
+ let f=(t-pts[a][0])/Math.max(.000001,pts[b][0]-pts[a][0]);
+ return pts[a].slice(1).map((v,i)=>v+(pts[b][i+1]-v)*f);
+}
+function drawing(el){
+ const w=el.clientWidth,h=el.clientHeight,scale=Math.min(devicePixelRatio||1,2);
+ if(el.width!=Math.round(w*scale)||el.height!=Math.round(h*scale)){el.width=Math.round(w*scale);el.height=Math.round(h*scale)}
+ const c=el.getContext('2d');c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,w,h);
+ const poly=(a,fill,stroke,line=1,close=true)=>{c.beginPath();a.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));if(close)c.closePath();if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=line;c.stroke()}};
+ const line=(a,b,color,width=1)=>poly([a,b],null,color,width,false);
+ const txt=(s,p,color,fontsize=11,align='center')=>{c.font='550 '+fontsize+'px Segoe UI, sans-serif';c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';c.fillText(s,...p)};
+ return {c,w,h,poly,line,txt};
+}
+function draw(){
+ const {c,w,h,poly,line,txt}=drawing($('world')),layout=D.layouts[index],cos=Math.cos(az),sin=Math.sin(az),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const scale=zoom*Math.min((w-32)/(12*(Math.abs(cos)+Math.abs(sin))+.9),(h-92)/(12*(Math.abs(cos)+Math.abs(sin))*sp+2.5*cp+.2));
+ const project=(x,y,z=0)=>[w*.5+(x*cos-y*sin)*scale,h*.49-((x*sin+y*cos)*sp+(z-1.1)*cp)*scale];
+ const ring=(x,y,z,r)=>Array.from({length:48},(_,i)=>project(x+r*Math.cos(i*pi/24),y+r*Math.sin(i*pi/24),z));
+ const floor=[[-6,-6],[6,-6],[6,6],[-6,6]];
+ poly(floor.map(p=>project(...p)),'#1d3240','#7291a4',1.4);
+ for(let i=-5;i<=5;i++){
+  const tint=i?'#314956':'#547283';
+  line(project(-6,i),project(6,i),tint);line(project(i,-6),project(i,6),tint)
+ }
+ for(let i=0;i<4;i++){
+  let a=floor[i],b=floor[(i+1)%4];
+  poly([project(...a),project(...b),project(...b,2.5),project(...a,2.5)],'#88bed00d','#7ca4b644');
+  line(project(...a,2.5),project(...b,2.5),'#82a8b780');
+ }
+ const [gx,gy]=layout.goal;
+ poly(ring(gx,gy,.025,.35),'#aeec9940','#bbef9b',2);poly(ring(gx,gy,.03,.09),'#bbef9b');
+ poly(ring(...layout.start,.025,.21),'#a7c5da33','#a7c5da',1.5);
+ txt('START',project(layout.start[0],layout.start[1]-.69,0),'#b0c8d6',10);
+ txt('GOAL',project(gx,gy-.68,0),'#bbef9b',10);
+ let entities=[];
+ for(const [x,y,r] of layout.obstacles){
+  const a=ring(x,y,0,r),b=ring(x,y,2.5,r);
+  entities.push({depth:x*sin+y*cos,paint(){
+   const left=b.reduce((i,p,j)=>p[0]<b[i][0]?j:i,0),right=(left+24)%48;
+   let sides=[a[left],b[left]];
+   for(let i=0;i<=24;i++){const j=(left+i)%48;sides.push(b[j])}
+   for(let i=24;i>=0;i--){const j=(left+i)%48;sides.push(a[j])}
+   let g=c.createLinearGradient(b[left][0],0,b[right][0],0);
+   g.addColorStop(0,'#886348');g.addColorStop(.55,'#bc8755');g.addColorStop(1,'#744e32');
+   poly(sides,g,'#b78458');poly(b,'#ddad73','#f4c990');poly(ring(x,y,2.51,r*.82),'#c28f59','#eac390');
+  }})
+ }
+ for(let r of tracks){
+  let color=colors[r.method], p=position(r.trace,stamp),z0=air.envelope_m[2]/2;
+  const full=r.trace.map(t=>project(t[1],t[2],t[3]+z0));
+  c.setLineDash([4,6]);poly(full,null,color+'70',1.5,false);c.setLineDash([]);
+  const segment=r.trace.filter(t=>t[0]<=stamp).map(t=>t.slice(1));segment.push(p);
+  poly(segment.map(q=>project(q[0],q[1],q[2]+z0)),null,color,2.5,false);
+  let [x,y,z]=p;z+=z0;
+  poly(ring(x,y,.03,.25),'#04132075');
+  c.setLineDash([3,4]);line(project(x,y,.03),project(x,y,z),color+'90');c.setLineDash([]);
+  entities.push({depth:x*sin+y*cos,paint(){
+    const k=air.wheelbase_m/Math.sqrt(8),center=project(x,y,z);
+    for(let a of [-1,1])for(let b of [-1,1]){
+      let dx=x+k*a,dy=y+k*b;
+      line(center,project(dx,dy,z+.041),'#dbe7eb',Math.max(1.5,scale*.036));
+      poly(ring(dx,dy,z+.041,.102),'#122531',color,1.5);
+    }
+    poly(ring(x,y,z+.08,.087),color,'#081623');
+    poly(ring(x,y,z+.112,.0325),'#ffcf7c');
+    if(stamp>=r.nav_s)poly(ring(x,y,z,.34),null,color,1.2);
+  }})
+  const f=$('progress-'+r.method);if(f)f.textContent=Math.hypot(x-gx,y-gy).toFixed(2)+' m';
+ }
+ entities.sort((u,v)=>v.depth-u.depth).forEach(a=>a.paint());
+ const tx=w-40,ty=49;
+ for(const [name,a,b] of [['E',cos,-sin],['N',-sin,-cos]]){
+  line([tx,ty],[tx+a*16,ty+b*16],'#81a2b6',1.6);
+  txt(name,[tx+a*25,ty+b*25],'#c2d4dd',11)
+ }
+ let x0=17,y0=h-60;line([x0,y0],[x0+scale,y0],'#b5c9d5',2);
+ txt('1 m',[x0+scale/2,y0-11],'#afc2cf');
+ $('clock').textContent=fmt(stamp);$('scrub').value=stamp;drawSensor()
+}
+function drawSensor(){
+ const {c,w,h,poly,line,txt}=drawing($('radar'));
+ const r=tracks.find(v=>v.method===focus)||tracks[0];
+ if($('track').value==='isaac'){
+  let point=(t,v)=>[28+t/duration*(w-42),h-26-v/13*(h-45)];
+  for(let d of [0,3,6,9,12]){line(point(0,d),point(duration,d),'#354d5f');txt(d+'',[12,point(0,d)[1]],'#97b3c6',11)}
+  for(let v of tracks){
+    poly(v.trace.map(t=>point(t[0],Math.hypot(t[1]-D.layouts[index].goal[0],t[2]-D.layouts[index].goal[1]))),null,colors[v.method],2,false)
+  }
+  line(point(stamp,0),point(stamp,12),'#dce7ef',1);
+  txt('0 s',[28,h-11],'#b8c9d4');txt(fmt(duration),[w-10,h-11],'#b8c9d4',11,'right');
+  $('scanTime').textContent='metres';$('scanNote').textContent='Horizontal distance to goal over time. This track uses fixed-height kinematics.';return
+ }
+ const hit=r.scans_cm.filter(t=>t[0]<=stamp).at(-1);
+ if(!hit){$('scanTime').textContent='';$('scanNote').textContent='Waiting for the first navigation exposure.';return}
+ const cx=w/2,cy=h/2,R=Math.min(w/2-15,h/2-18);
+ const dot=(a,d)=>[cx+Math.cos(a)*d*R,cy-Math.sin(a)*d*R];
+ for(let d of [1/3,2/3,1]){c.strokeStyle='#435967';c.beginPath();c.arc(cx,cy,d*R,0,2*pi);c.stroke()}
+ for(let i=0;i<36;i++){
+   let v=hit[i+1],a=i*pi/18;
+   if(v===-1){poly([[cx,cy],dot(a-.078,1),dot(a+.078,1)],'#8e9aa832');continue}
+   let end=Math.max(v/600,.025);
+   line(dot(a,.03),dot(a,end),v===0?'#ff664f':colors[r.method]+'96',1.35);
+   let p=dot(a,end);c.fillStyle=v===0?'#ff664f':colors[r.method];c.beginPath();c.arc(...p,2,0,pi*2);c.fill()
+ }
+ for(let [i,name] of ['E','N','W','S'].entries())txt(name,dot(i*pi/2,1.15),'#afc6d3',10);
+ $('scanTime').textContent=fmt(hit[0]);
+ const n=hit.slice(1).filter(v=>v<0).length;
+ $('scanNote').textContent=labels[r.method]+' · '+n+'/36 sectors without returns (grey). 6 m cap. Every third decision shown. Unknown sectors may hide obstacles.'
+}
+function choose(k){
+ index=k;stamp=0;hold=0;const scene=D.layouts[index], kind=$('track').value;
+ const pair=$('pair').value;
+ tracks=(kind==='isaac'?D.isaac.paired:kind==='repeat'?D.replication.gazebo.cases:D.gazebo.cases).filter(r=>r.layout===scene.id&&(r.method==='APF'||pair==='all'||r.method===pair)).sort((a,b)=>methods.indexOf(a.method)-methods.indexOf(b.method));
+ if(!tracks.some(v=>v.method===focus))focus=tracks[0].method;
+ duration=Math.max(...tracks.map(r=>r.nav_s));$('scrub').max=duration;
+ $('routeTitle').textContent=names[k]+'  /  '+scene.layout_seed;
+ $('engine').textContent=kind==='isaac'?'Isaac Lab · fixed height':'Gazebo · ROS 2 · PX4 SITL'+(D.replication?(kind==='repeat'?' · Run 2':' · Run 1'):'');
+ $('scanTitle').textContent=kind==='isaac'?'Distance to goal':'Projected returns';
+ let box=$('flights');box.replaceChildren();
+ for(let r of tracks){
+  let card=document.createElement('div');card.className='kpi';
+  const c=colors[r.method];
+  card.innerHTML='<div class="row"><b style="color:'+c+'"><i class="dot"></i>'+labels[r.method]+'</b><span style="color:'+(r.outcome==='success'?'#bbef9b':'#ffcf7c')+'">'+statusLabel[r.outcome]+'</span></div><div class="metrics"><span>End time<strong>'+fmt(r.nav_s)+'</strong></span><span>Path<strong>'+r.path_m.toFixed(2)+' m</strong></span><span>Gap now<strong id="progress-'+r.method+'"></strong></span></div>';
+  if(kind!=='isaac'){
+   const b=document.createElement('button');b.textContent='Inspect LiDAR';b.style.marginTop='9px';b.setAttribute('aria-pressed',focus===r.method);
+   b.onclick=()=>{focus=r.method;document.querySelectorAll('.kpi button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawSensor()};card.appendChild(b)
+  }
+  box.appendChild(card);
+ }
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===k));draw();
+}
+function camera(top=false){
+ pitch=top?pi/2:.97;az=top?0:-.2;zoom=1;
+ $('iso').setAttribute('aria-pressed',!top);$('flat').setAttribute('aria-pressed',top);draw()
+}
+function pause(state){paused=state;$('pause').textContent=state?'Play':'Pause'}
+for(let [i,s] of names.entries()){
+ let b=document.createElement('button');b.textContent=s;b.onclick=()=>choose(i);$('scenes').insertBefore(b,$('track'))
+}
+if(D.replication){
+ $('track').options[0].textContent='Gazebo + PX4 · Run 1';
+ $('track').add(new Option('Gazebo + PX4 · Run 2','repeat'),1);
+}
+$('track').onchange=$('pair').onchange=()=>choose(index);
+$('pause').onclick=()=>pause(!paused);$('again').onclick=()=>{choose(index);pause(false)};
+$('scrub').oninput=e=>{stamp=+e.target.value;pause(true);draw()};
+$('flat').onclick=()=>camera(true);$('iso').onclick=$('reset').onclick=()=>camera();
+let drag;
+$('world').onpointerdown=e=>{drag=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId)};
+$('world').onpointerup=$('world').onpointercancel=()=>drag=null;
+$('world').onpointermove=e=>{if(!drag)return;az+=(e.clientX-drag[0])*.007;pitch=clamp(pitch+(e.clientY-drag[1])*.006,.28,pi/2);drag=[e.clientX,e.clientY];draw()};
+$('world').onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.65,3.8);draw()};
+$('selection').textContent='Selected on validation · Seed '+D.selection.seed+' · '+D.selection.scores[0].successes+'/60 arrivals';
+$('provenance').textContent='Run IDs · '+Object.values(D.runs).join('  /  ')+'. Distances are in metres. Samples use navigation time and exclude recovery. The same APF track is reused for both comparisons.';
+const flights=D.replication?[['Gazebo · Run 1',D.gazebo.counts],['Gazebo · Run 2',D.replication.gazebo.counts]]:[['Gazebo · paired',D.gazebo.counts]];
+if(D.replication){
+ $('provenance').textContent='Run 1 · '+Object.values(D.runs).join('  /  ')+'. Run 2 · '+Object.values(D.replication.runs).join('  /  ')+'. Isaac Lab returned matching episode summaries and paired paths on both runs. Its rows appear once. Each Gazebo run has a separate set of 18 flights. Times start at navigation and exclude recovery.';
+}
+for(let [environment,rows] of [...flights,...['paired','standard','varied'].map(s=>['Isaac · '+s,Object.fromEntries(methods.map(m=>[m,D.isaac.counts[m][s]]))])]){
+ for(let m of methods){
+  let v=rows[m],tr=document.createElement('tr');
+  for(let item of [environment,labels[m],v.success+'/'+v.n,v.timeout,v.collision,('integration'in v)?v.integration+'/'+v.n:'—']){
+    let td=document.createElement('td');td.textContent=item;if(item===labels[m])td.style.color=colors[m];tr.appendChild(td)
+  }
+  $('results').appendChild(tr)
+ }
+}
+let previous=performance.now();
+function animate(t){
+ const dt=clamp((t-previous)/1000,0,.1);previous=t;
+ if(!paused&&!document.hidden){
+  stamp=Math.min(stamp+dt*Number($('speed').value),duration);
+  if(stamp>=duration){hold+=dt;if(hold>=1.8){choose($('loop').checked?(index+1)%6:index);hold=0}}
+  draw()
+ }
+ requestAnimationFrame(animate)
+}
+function openRoute(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const key=params.get('layout'), track=params.get('track'), actor=params.get('method');
+ const ix=D.layouts.findIndex(r=>r.id===key);
+ if(ix<0){choose(1);return}
+ if(Array.from($('track').options).some(s=>s.value===track))$('track').value=track;
+ if(methods.includes(actor)){focus=actor;$('pair').value='all'}
+ choose(ix);pause(false)
+}
+window.addEventListener('resize',draw);
+window.addEventListener('hashchange',openRoute);
+openRoute();requestAnimationFrame(animate);
+</script></body></html>

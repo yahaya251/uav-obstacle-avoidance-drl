@@ -1,0 +1,119 @@
+{
+  "schema": "qingyun2-mid360/v1",
+  "airframe": {
+    "name": "Qingyun-2",
+    "wheelbase_m": 0.36,
+    "envelope_m": [
+      0.48,
+      0.48,
+      0.315
+    ],
+    "battery_inclusive_kg": [
+      2.13,
+      2.36
+    ],
+    "sim_mass_kg": 2.245,
+    "mtow_kg": 3,
+    "payload_limit_kg": 0.6,
+    "configured_limit_m_s": 5,
+    "battery": {
+      "cells": 6,
+      "nominal_V": 22.2,
+      "capacity_mAh": 5300,
+      "flight_minutes": [
+        10,
+        13
+      ],
+      "sim_drain_s": 690
+    }
+  },
+  "lidar": {
+    "name": "Livox Mid-360",
+    "horizontal_deg": 360,
+    "vertical_deg": [
+      -7,
+      52
+    ],
+    "range_by_reflectivity_m": {
+      "10": 40,
+      "80": 70
+    },
+    "reflectivity_pct": 10,
+    "physical_min_m": 0.1,
+    "typical_hz": 10,
+    "driver_hz": 20,
+    "points_s": 200000,
+    "mount": "up",
+    "driver_rpy_deg": [
+      0,
+      -30,
+      180
+    ],
+    "driver_xyz_m": [
+      0,
+      0,
+      0
+    ],
+    "sim_origin_body_m": [
+      0,
+      0,
+      0.112
+    ],
+    "housing_m": [
+      0.065,
+      0.065,
+      0.06
+    ],
+    "sampling": "staggered_equal_angle_proxy",
+    "azimuth_samples": 500,
+    "elevation_samples": 20
+  },
+  "point_lio": {
+    "blind_m": 0.4,
+    "scan_lines": 4,
+    "lidar_interval_s": 0.1,
+    "imu_interval_s": 0.005,
+    "extrinsic_T_m": [
+      -0.011,
+      -0.02329,
+      0.04412
+    ],
+    "extrinsic_R": [
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1
+    ],
+    "map_cutoff_m": 100
+  },
+  "navigation": {
+    "decision_hz": 10,
+    "sector_count": 36,
+    "policy_range_m": 6,
+    "position_scale_m": 12,
+    "speed_m_s": 1,
+    "acceleration_m_s2": 1,
+    "stop_margin_m": 0.35,
+    "goal_m": 0.35,
+    "height_agl_m": 1.5,
+    "horizon_s": 24,
+    "max_delta_z_m": 0.85,
+    "room_half_m": 6,
+    "wall_top_m": 9.5,
+    "post_height_m": 2.5
+  },
+  "proxy": {
+    "rotor_radius_m": 0.102,
+    "rotor_mass_kg": 0.016,
+    "rotor_z_m": 0.041,
+    "body_inertia_model": "uniform_envelope",
+    "scan_pattern_measured": false,
+    "body_mount_measured": false,
+    "actuators_measured": false
+  }
+}

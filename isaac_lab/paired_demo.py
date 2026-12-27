@@ -82,11 +82,14 @@ def choose_actions(obs, slots, cycle, apf, policy):
     return actions
 
 
-def wait_until(env, timeline, deadline):
+def wait_until(env, timeline, deadline, hud=None):
     if timeline is None:
         return True
     while env.sim.is_running():
-        if timeline.is_playing() and perf_counter() >= deadline:
+        playing = timeline.is_playing()
+        if hud is not None:
+            hud.playback(playing)
+        if playing and perf_counter() >= deadline:
             return True
         env.sim.render()
         sleep(1 / 90)
@@ -132,7 +135,7 @@ def display(env, policy, args, manifest, active_pairs=PAIRS):
         print(f"Reset pair {cycle.number} on {layout['id']}.", flush=True)
         deadline = perf_counter() + 0.8
         while not cycle.complete:
-            if not wait_until(env, timeline, deadline):
+            if not wait_until(env, timeline, deadline, hud):
                 recorder.emit(cycle, "closed")
                 return completed
             deadline = perf_counter() + env.step_dt
@@ -163,7 +166,7 @@ def display(env, policy, args, manifest, active_pairs=PAIRS):
         print(f"Completed pair {completed} on {layout['id']}. " +
               " | ".join(f"{s} {cycle.final[s]['outcome']} ({cycle.final[s]['steps']} steps)" for s in SIDES),
               flush=True)
-        if not wait_until(env, timeline, perf_counter() + 1.8):
+        if not wait_until(env, timeline, perf_counter() + 1.8, hud):
             break
     return completed
 

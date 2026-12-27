@@ -15,6 +15,11 @@
 #include <sstream>
 #include <string>
 
+#if __has_include("mid360_receiver.hh")
+#include "mid360_receiver.hh"
+#define WIA_PLATFORM 1
+#endif
+
 namespace {
 using Clock=std::chrono::steady_clock;
 double elapsed(){return std::chrono::duration<double>(Clock::now().time_since_epoch()).count();}
@@ -31,7 +36,11 @@ struct Reader {
     if(!hits||!truth)return false;
     std::function<void(const gz::msgs::Pose_V&)> pose=[this](const auto& msg){
         for(const auto& p:msg.pose()){
+#ifdef WIA_PLATFORM
+            if(p.name()!="wia_qingyun2")continue;
+#else
             if(p.name()!="wia_link_x500")continue;
+#endif
             auto t=stamp(msg.header());
             std::lock_guard<std::mutex> guard(lock);
             if(t<=state[0])return;
@@ -41,6 +50,9 @@ struct Reader {
         }
     };
     if(!bus.Subscribe<gz::msgs::Pose_V>("/world/wia_link/dynamic_pose/info",pose))return false;
+#ifdef WIA_PLATFORM
+    if(!wia::connectCloud(bus))return false;
+#endif
     std::istringstream stream(labels);
     std::string label;
     while(stream>>label){
@@ -50,7 +62,11 @@ struct Reader {
           std::lock_guard<std::mutex> guard(lock);
           for(const auto& hit:msg.contact()){
               const auto &a=hit.collision1().name(),&b=hit.collision2().name();
+#ifdef WIA_PLATFORM
+              if(a.find("wia_qingyun2")==std::string::npos&&b.find("wia_qingyun2")==std::string::npos)continue;
+#else
               if(a.find("wia_link_x500")==std::string::npos&&b.find("wia_link_x500")==std::string::npos)continue;
+#endif
               if(label!="floor")state[5]=std::max(state[5],t);
               hits<<label<<','<<t<<','<<a<<','<<b<<','<<hit.position_size()<<'\n';
           }

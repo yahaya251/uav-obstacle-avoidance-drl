@@ -101,7 +101,16 @@ def inspect(folder,base):
         result=read(c/"result.json")
     power=read(c/"power.json")
     controller.HERE=base
-    require(cfg["type"]=="simulation-only" and cfg["model"]=="wia_link_x500" and
+    controller.actor.cache_clear()
+    platform="platform" in cfg
+    model="wia_link_x500"
+    limit,radius=5.8,.2
+    if platform:
+        sys.path.insert(0,str(STUDY.parent/"Platform"))
+        import validate_platform as proof
+        from sensor_link import PlatformTracker
+        model,limit,radius=proof.MODEL,proof.pm.LIMIT,proof.pm.RADIUS
+    require(cfg["type"]=="simulation-only" and cfg["model"]==model and
         cfg["world"]=="wia_link" and cfg["case"]==job and cfg["ros_domain"]==76,"Wrong session")
     require(folder.name==key+"+"+m,"Case mismatch")
     if result is not None:
@@ -116,7 +125,8 @@ def inspect(folder,base):
                 if name=="start.sh":data=data.replace(b"\r\n",b"\n")
                 require(hashlib.sha256(data).hexdigest()==h,"Input mismatch "+name)
     required=[CROSS/"Policy"/k for k in ("layouts.json","frozen.py","actor.json")]+[STUDY/"Sim"/"controller.py"]
-    profile="guidance" if "detour.py" in cfg["files"] else "transfer" if "approach.py" in cfg["files"] else "registered"
+    profile="qingyun2" if platform else "guidance" if "detour.py" in cfg["files"] else "transfer" if "approach.py" in cfg["files"] else "registered"
+    if platform:required.extend(proof.inputs(STUDY,CROSS))
     require((m=="APF-VG")==(profile=="guidance"),"Unexpected virtual-goal controller")
     if profile=="guidance":
         sys.path.insert(0,str(STUDY/"Guidance"))
@@ -132,8 +142,12 @@ def inspect(folder,base):
     if m=="PPO":required += [base/"actor_v2.json",base/"winner.json"]
     for p in required:require(cfg["files"][p.name]==sha(p),"Controller input changed "+p.name)
     world=ET.parse(c/"world.sdf").find("world")
-    require(world.find("include/uri").text=="model://x500" and
-       near(list(map(float,world.find("include/pose").text.split()))[:2],layout["start"]),"Wrong simulated spawn")
+    if platform:
+        proof.check_world(world,layout)
+        proof.check_stack(c,cfg,power)
+    else:
+        require(world.find("include/uri").text=="model://x500" and
+           near(list(map(float,world.find("include/pose").text.split()))[:2],layout["start"]),"Wrong simulated spawn")
     obstacles=world.findall("model[@name='arenas']/link/collision")
     posts=[x for x in obstacles if x.get("name").startswith("post")]
     require(len(posts)==len(layout["obstacles"]) and len(obstacles)==len(posts)+5,"Incorrect arena")
@@ -212,7 +226,7 @@ def inspect(folder,base):
     bat=numerical(c/"battery.csv")
     require(len(bat)>10 and all(r["warning"]==r["faults"]==0 and r["connected"] for r in bat if r["sim_s"]>armed),"Battery samples")
     with (c/"contacts.csv").open() as fp:
-        hits=[(r["sensor"],float(r["sim_s"]),r["a"],r["b"]) for r in csv.DictReader(fp) if "wia_link_x500" in (r["a"]+r["b"])]
+        hits=[(r["sensor"],float(r["sim_s"]),r["a"],r["b"]) for r in csv.DictReader(fp) if model in (r["a"]+r["b"])]
     require(any(s=="floor" and t<armed for s,t,*_ in hits) and any(s=="floor" and t>nav[-1]["sim_s"] for s,t,*_ in hits),"Missing positive floor check")
     physical=[h for h in hits if start<=h[1]<=nav[-1]["sim_s"]]
     # Contact and pose callbacks are independent. A collision event can latch
@@ -237,9 +251,13 @@ def inspect(folder,base):
         else:
             require(any(s=="floor" and t>touchdown for s,t,*_ in hits),"Missing post-disarm ground contact")
     x0=rows[0]
-    tracker=detour.Tracker() if profile=="guidance" else approach.Tracker() if profile=="transfer" else controller.Tracker()
+    tracker=PlatformTracker() if platform else detour.Tracker() if profile=="guidance" else approach.Tracker() if profile=="transfer" else controller.Tracker()
     decisions=[json.loads(line) for line in (c/"decisions.jsonl").read_bytes().splitlines()]
     require((impact or len(decisions)==result["decisions"]) and len(decisions)>10,"Missing actions")
+    if platform:
+        require(bounded and "observe.cc" in cfg["files"],"Required bounded world with native poses")
+        alignment.update(proof.replay(c,layout,decisions,poses))
+        alignment.update(platform_sha256=cfg["platform"],lidar_binary_sha256=cfg["lidar_binary_sha256"])
     maximum=0.
     previous=0
     for r in nav:
@@ -250,7 +268,11 @@ def inspect(folder,base):
         require(k==rec["i"] and rec["px4_us"]==r["px4_us"] and abs(rec["t"]-r["sim_s"])<1e-5,"Wrong decision tick")
         xy=r["gz_x"],r["gz_y"]
         est=(layout["start"][0]+r["east"]-x0["east"],layout["start"][1]+r["north"]-x0["north"])
-        obs=frozen.observation(layout,xy,(r["vy"],r["vx"]))
+        if platform:
+            # The sector part is independently verified against each 3D exposure above.
+            obs=rec["obs"][:36]+[0.,0.,r["vy"],r["vx"]]
+            require(near(rec["xyz"],[r["gz_x"],r["gz_y"],r["gz_z"]]),"Controller pose")
+        else:obs=frozen.observation(layout,xy,(r["vy"],r["vx"]))
         obs[36:38]=[(b-a)/12. for a,b in zip(est,layout["goal"])]
         require(near(obs,rec["obs"]) and near(est,rec["est"]),"Observation mismatch")
         dt=rec["t"]-decisions[k-2]["t"] if k>1 else .1
@@ -269,7 +291,7 @@ def inspect(folder,base):
     distances=[math.dist(xy[:2],layout["goal"]) for xy in positions]
     at=[i for i,q in enumerate(positions) if distances[i]<=.35 and q[2]>1.0 and nav[i]["nav_s"]<=24.]
     require(abs(term["nav_s"]-timing)<1e-5,"Clock mismatch")
-    outcome="collision" if physical or min(p[2] for p in positions)<.8 or any(max(abs(x),abs(y))>=5.8 for x,y,_ in positions) else ("success" if at else "timeout")
+    outcome="collision" if physical or min(p[2] for p in positions)<.8 or any(max(abs(x),abs(y))>=limit for x,y,_ in positions) else ("success" if at else "timeout")
     require(outcome==term["outcome"]==("collision" if impact else result["outcome"]),"Wrong terminal state")
     if outcome=="success":require(at[0]==len(nav)-1,"Wrong arrival clock")
     if outcome=="timeout":require(24.<=timing<=24.3,"Time horizon mismatch")
@@ -283,7 +305,7 @@ def inspect(folder,base):
     return dict(**alignment,**({"redirects":tracker.redirects} if profile=="guidance" else {}),layout=key,method=m,profile=profile,projected=getattr(tracker,"projected",0),
         max_projection=getattr(tracker,"max_delta",0.),outcome=outcome,exit_s=exit_t,nav_s=timing,post_exit_s=timing-exit_t if exit_t else None,
         goal_m=distances[-1],path_m=paths(positions),displacement_m=math.dist(positions[0][:2],last[:2]),
-        min_clearance_m=min(clearance(layout,*p[:2]) for p in positions),contacts=len(physical),
+        min_clearance_m=min(clearance(layout,*p[:2])-(radius-.2) for p in positions),contacts=len(physical),
         integration_pass=not impact,disarm_s=None if stopped else round(touchdown-start,6),landing_offset_m=residual,
         first_contact=list(physical[0]) if physical else None,
         contact_nav_s=round(physical[0][1]-start,5) if physical else None,

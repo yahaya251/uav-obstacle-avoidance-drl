@@ -1,5 +1,12 @@
 # Release history
 
+## 2026-12-27 · Qingyun-2 and Mid-360 simulation
+
+- Added the shared [hardware profile](research/Platform/qingyun2.json), a Gazebo airframe and an analytic point cloud plugin, a GPU projection and a CPU reference. The profile separates documented values from modeling assumptions.
+- Retrained three policy seeds, selected on validation only and preserved the old actor as a matched comparison. The six-route recorded viewer distinguishes two Gazebo runs and the fixed-height Isaac Lab evaluation.
+- Added Windows commands for offline playback, staged runs, training, live Isaac demonstrations, managed guest playback and fresh closed-loop acquisition. Legacy X500 studies remain available through explicit study options.
+- Added consistency checks for the flight logs, clock, sensor projection, profile and actor. [Installation](docs/clean-install.md) and [experiment notes](research/Platform/README.md) explain how to repeat the tests.
+
 ## 2026-12-21 · Navigation guides and offline scan analysis
 
 - Add the [short introduction](docs/lab-brief.md) and [project walkthrough](docs/project-explained.md). Distinguish the recorded flight study, live Isaac demonstration and passive monitor.

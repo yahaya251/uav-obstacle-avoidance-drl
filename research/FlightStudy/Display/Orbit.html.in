@@ -163,7 +163,38 @@ canvas.onpointerup=canvas.onpointercancel=()=>drag=null
 canvas.onpointermove=e=>{if(!drag)return;az-=.006*(e.clientX-drag[0]);pitch=clamp(pitch+.006*(e.clientY-drag[1]),.17,Math.PI*.5);drag=[e.clientX,e.clientY];didDraw=true}
 canvas.addEventListener('wheel',e=>{e.preventDefault();scale=clamp(scale*Math.exp(-e.deltaY*.0011),.55,4);didDraw=true},{passive:false})
 window.onresize=()=>didDraw=true
+function qingyun(p){
+ const [x,y,z]=p, a=[], b=[], air=config.vehicle.airframe, proxy=config.vehicle.proxy
+ const [length,width,height]=air.envelope_m, h=Math.max(z,0)+height/2, arm=air.wheelbase_m/Math.sqrt(8)
+ const accent=color(palette), dark=color('#122331'), white=color('#edf5f6'), orange=color('#ffc062')
+ const r=proxy.rotor_radius_m
+ for(let s of [-1,1]){
+  bar(a,[x-.145,y+.109*s,h-height/2+.009],[x+.145,y+.109*s,h-height/2+.009],.009,white)
+  bar(a,[x-length/2,y+width/2*s,h+.04],[x+length/2,y+width/2*s,h+.04],.008,accent)
+  bar(a,[x+length/2*s,y-width/2,h+.04],[x+length/2*s,y+width/2,h+.04],.008,accent)
+  for(let t of [-1,1]){
+   let px=x+arm*s, py=y+arm*t, top=h+proxy.rotor_z_m
+   bar(a,[x+.064*s,y+.109*t,h-height/2+.009],[x+.064*s,y+.109*t,h],.008,white)
+   bar(a,[x,y,h],[px,py,h],.014,white)
+   tube(a,px,py,top-.037,.038,.021,dark,12)
+   ring(a,px,py,top,r,.008,accent,26)
+   ring(a,px,py,top,r-.008,r-.008,color(palette,.29),26)
+  }
+ }
+ bar(a,[x-.085,y,h],[x+.085,y,h],.072,dark,8)
+ tube(a,x,y,h+.061,.028,.046,accent,10)
+ const sensor=config.vehicle.lidar, [dx,dy,dz]=sensor.sim_origin_body_m
+ const mid=[x+dx,y+dy,h+dz], axis=[.5,0,Math.sqrt(.75)]
+ bar(a,add(mid,axis,-sensor.housing_m[2]/2),add(mid,axis,sensor.housing_m[2]/2),sensor.housing_m[0]/2,orange,16)
+ ring(b,x,y,.025,.27,.27,color('#030917',.19))
+ if(z>.15){
+  for(let k=.05;k<z;k+=.113)bar(a,[x,y,k],[x,y,k+.06],.009,color('#b5cbdb'),6,false)
+  ring(b,x,y,.036,Math.hypot(length,width)/2,.014,accent)
+ }
+ plane.put(a);shadow.put(b)
+}
 function aircraft(p){
+ if(config.vehicle)return qingyun(p)
  const [x,y,z]=p;let a=[],b=[],h=Math.max(z,0)+.177,c=color(palette),jet=color('#172431'),white=color('#f3f7fb')
  for(let j=0;j<5;j++)ring(b,x,y,.026,.15+.056*j,.15+.056*j,color('#010c19',.10))
  for(let s of [-1,1]){
@@ -191,7 +222,7 @@ let r=null,track=[],chosen,method='PPO',group='main',index=0,lo=0,hi=0,now=0,don
 function preparePath(i){
  if(i<prepared){trailArr=[];lastPath=null;prepared=-1}
  for(let j=prepared+1;j<=i;j++){
-  const row=track[j],p=row.slice(1,4);p[2]=Math.max(.06,p[2]+.105)
+  const row=track[j],p=row.slice(1,4);p[2]=Math.max(.06,p[2]+(config.vehicle?config.vehicle.airframe.envelope_m[2]/2:.105))
   if(!lastPath){lastPath=p;continue}
   if(Math.hypot(...add(p,lastPath,-1))<.045)continue
   bar(trailArr,lastPath,p,.023,color(palette),6,false)

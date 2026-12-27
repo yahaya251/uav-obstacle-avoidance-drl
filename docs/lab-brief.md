@@ -1,23 +1,22 @@
-# A short lab introduction
+# Lab introduction
 
-[Full project explanation](project-explained.md) · [Run the demonstration](clean-install.md) · [Sensor experiment](../research/ScanStudy/README.md)
+[Recorded comparison](../research/Platform/Fixtures/Review.html) · [Method and results](../research/Platform/README.md) · [Setup](clean-install.md)
 
-## A 40-second explanation
+## Forty-second explanation
 
-I study how a drone can reach a known goal without a map of the obstacles. The model uses 36 range readings, the goal offset and the current velocity to choose a horizontal direction. I teach it to make detours from examples and then fine-tune it with Proximal Policy Optimization, or PPO. In six closed-loop Gazebo simulations the learned policy reached all six goals. Basic artificial potential fields reached two. I would like to check whether a short, synchronized recording from this platform can provide the inputs the model needs.
+My project studies how a drone can reach a goal when it can only see local obstacles. I turn a modeled LiDAR cloud into 36 directions and add the goal offset and current velocity. The controller proposes horizontal motion ten times per second. I compare an artificial potential field with a policy trained from demonstrations and PPO. In Isaac Lab I can repeat decisions on many layouts. In Gazebo I can check whether PX4 follows them. On the single-post route, the retrained policy starts its turn earlier and reaches the goal in 10.044 seconds in the first run. The next question is how the real sensor sees that same obstacle.
 
-## Show one example
+## What to show
 
-From the repository root after installing the flight extra, run `python research/FlightStudy/Tools/replay.py --open`. Find **single_obstacle-50001** in the main comparison. Follow the two paths from the start. The learned policy makes an early detour and reaches the goal in 10.108 s. The basic APF run ends in collision at 3.984 s. These are independent, recorded simulations in the public `study01` replay.
+- Open the local review and select **Single post**. Pause before the turn. The colors identify separate flights on the same layout.
+- Use **Inspect LiDAR** for one track. The input covers the aircraft's height band. A sector with no usable point may also look clear to the policy.
+- Show the prior actor across the two Gazebo runs. On this route it arrived once and timed out once. Explain why two runs cannot predict reliability.
+- Switch to **Isaac Lab**. The vehicle moves at a fixed height. The live Isaac Lab window computes commands again. The browser and Ubuntu Gazebo display replay saved measurements.
 
-A useful follow-up is the [scan experiment](../research/ScanStudy/README.md). Shift the range readings by one 10° sector. On that same layout the CPU model now times out. This illustrates why the team should check sensor axes.
+## Questions for the platform team
 
-## How it might fit the aircraft
+1. What are the measured mass, center of gravity, motor spacing and propeller dimensions with the installed battery and payload?
+2. Can we verify the LiDAR-to-body translation and tilt, the driver rotation already applied, packet timing and the coordinate convention of the pose estimate?
+3. Is an approved stationary log of a known target available with synchronized point clouds, transforms and pose? I can first compare the 36 sector distances and proposed velocities offline.
 
-An onboard computer could assemble 40 inputs, run the actor and pass a bounded motion reference to the autopilot. Current evidence is limited to simulation. First inspect an approved recording offline and separate ground-platform observations from UAV data.
-
-1. Which directions can the onboard sensor see at flight height?
-2. Which frames do the scan and pose use, and how are their clocks synchronized?
-3. Could we review a short, approved, anonymized sample together?
-
-For context, the virtual-goal rule also reached all six goals with the common approach filter. These six cases cannot establish general superiority or physical flight readiness.
+The profile uses the documented Qingyun-2 dimensions and a Mid-360 approximation. Motor response, mount placement and scan pattern still need measurements. The current system has no real-aircraft control mode. The UGV is a potential future source of goal coordinates. This study scores a single simulated UAV with a fixed target.

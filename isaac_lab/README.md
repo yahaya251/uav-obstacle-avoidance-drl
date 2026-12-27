@@ -1,5 +1,7 @@
 # Isaac Lab planar multirotor simulation
 
+> The current [Qingyun-2 and Mid-360 experiment](../research/Platform/README.md) uses the `Run-Qingyun` launchers. This page covers the original reference environment.
+
 This track recreates the project's static-layout navigation experiment in Isaac Lab. It instantiates a floor, boundary walls, cylindrical obstacles, a goal marker, and an x500-inspired multirotor in an Isaac Sim USD scene. Isaac Lab manages reset, stepping, parallel scenes and the reinforcement learning interface. The flight model stays at a fixed altitude and applies horizontal kinematics so the comparison uses the same motion contract as the existing benchmark.
 
 The build follows the tutorial's sequence of scene setup, robot geometry, motion and sensing. The task uses an analytic horizontal scan of the same circular geometry used by the scene. This preserves the benchmark's range convention and keeps the scan batched on the task device. [NVIDIA's first robot tutorial](https://docs.nvidia.com/learning/physical-ai/getting-started-with-isaac-sim/latest/building-your-first-robot-in-isaac-sim/index.html)

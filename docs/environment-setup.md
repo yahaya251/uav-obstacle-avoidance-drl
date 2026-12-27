@@ -1,6 +1,6 @@
 # Development Environment
 
-> This guide covers the planar benchmark and passive monitor. For closed-loop PX4 simulation, see the [project walkthrough](project-explained.md) and [Windows and Ubuntu instructions](clean-install.md).
+> The current [Qingyun-2 and Mid-360 experiment](../research/Platform/README.md) uses the `Run-Qingyun` launchers. This page covers the shared development tools and earlier simulation setup. See the [closed-loop walkthrough](project-explained.md) and [installation instructions](clean-install.md) for the flight tests.
 
 The planar benchmark runs natively on Windows, macOS, and Ubuntu. The passive simulator runs on Ubuntu 24.04, either directly or in a Lima guest on macOS. Keep the benchmark environment separate from the system Python used by ROS 2.
 

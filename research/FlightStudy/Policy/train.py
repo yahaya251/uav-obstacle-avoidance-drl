@@ -82,7 +82,17 @@ def demonstrations(bank, device, learner=None, beta=1.):
     tail = good & torch.stack(follow)
     data = torch.cat([xy[good],xy[tail]],dim=0).cpu()
     report = {r["id"]:int(n) for r,n in zip(bank,(good.sum(dim=0)+tail.sum(dim=0)).cpu().tolist(),strict=True)}
-    if not all(report[r["id"]] for r in bank if r["family"] in ("u_trap","u_stress")):
+    from uav_isaac import PLATFORM
+    if PLATFORM and learner is None:
+        # Identify zero-row starts analytically before any supervision.
+        # Never move these starts, disable the guard or discard test episodes.
+        start_obs, first = geo.observe(geo.start, torch.zeros_like(geo.start))
+        blocked = {r["id"] for r, gap in zip(bank, first.cpu().tolist()) if gap <= PLATFORM.STOP}
+        missing = {key for key, n in report.items() if not n}
+        if missing != blocked or len(blocked) == len(bank):
+            raise RuntimeError(f"Unexpected missing teacher routes {sorted(missing ^ blocked)}")
+        print("Training starts already inside stop margin",sorted(blocked),flush=True)
+    elif not all(report[r["id"]] for r in bank if r["family"] in ("u_trap","u_stress")):
         raise RuntimeError("Teacher failed a training U")
     return data,report
 
@@ -93,16 +103,34 @@ if __name__=="__main__":
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--seed",type=int,choices=SEEDS,required=True)
     p.add_argument("--device",default="cuda:0")
+    p.add_argument("--qingyun",action="store_true",help="Use the Qingyun-2 training profile")
     args=p.parse_args()
+    if args.qingyun:
+        from uav_isaac import use_qingyun
+        platform=use_qingyun()
     args.control=False
     if sha(train.__file__)!="5310c4b28a8a01a8ea471b94d25b02ac7c752a291ff9f32f3461527c0acfaad0":
         raise ValueError("Unreviewed base trainer")
     train.demonstrations=demonstrations
+    # Some Kit versions terminate the process in launcher.close(). Attach
+    # provenance before the base trainer atomically saves its final receipt.
+    save = train.write_json
+
+    def record(path, meta):
+        if path.name == "training.json":
+            meta.update(base_trainer_sha256=meta['source'],source=sha(__file__),
+              training_variant="Post-turn oversampling and upper bypass demonstrations",
+              deployment="40D state only, no teacher, layout ID or map input",
+              examples_note="Rows after reweighting include a second copy of U phases 2 and 3")
+            if args.qingyun:
+                meta.update(platform_sha256=platform.SPEC_HASH,platform="Qingyun-2",
+                            sensor_sha256=sha(platform.ROOT/"mid360_torch.py"),
+                            sensor_model_sha256=sha(platform.ROOT/"platform_model.py"),
+                            geometry_sha256=sha(LAB/"uav_isaac/geometry.py"),
+                            env_sha256=sha(LAB/"uav_isaac/env.py"),
+                            env_cfg_sha256=sha(LAB/"uav_isaac/env_cfg.py"),
+                            blocked_starts=[k for k,v in json.loads((args.output/"examples.json").read_bytes()).items() if not v])
+        save(path, meta)
+
+    train.write_json = record
     train.run(args)
-    f=args.output/"training.json"
-    meta=json.loads(f.read_bytes())
-    meta.update(base_trainer_sha256=meta['source'],source=sha(__file__),
-      training_variant="Post-turn oversampling and upper bypass demonstrations",
-      deployment="40D state only, no teacher, layout ID or map input",
-      examples_note="Rows after reweighting include a second copy of U phases 2 and 3")
-    train.write_json(f,meta)

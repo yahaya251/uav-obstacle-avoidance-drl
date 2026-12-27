@@ -15,7 +15,37 @@ CREATE TABLE IF NOT EXISTS note (
 CREATE TRIGGER IF NOT EXISTS protect_row BEFORE UPDATE ON measurement BEGIN SELECT RAISE(ABORT,'Immutable measurement'); END;
 CREATE TRIGGER IF NOT EXISTS protect_original BEFORE DELETE ON measurement BEGIN SELECT RAISE(ABORT,'Immutable measurement'); END;
 """
+def platform_page(base):
+    """Find a shipped or newly audited Qingyun review. Legacy runs have study.json."""
+    return base/"Review.html" if base.name=="Fixtures" else base/"review/Review.html"
+
+
+def platform_values(base):
+    sys.path.insert(0,str(ROOT.parent/"Platform"))
+    from render import load as checked_review
+    page=platform_page(base)
+    data=checked_review(page, base)
+    groups=[("Gazebo run 1",data["gazebo"]["cases"]),("Isaac Lab",data["isaac"]["cases"])]
+    if "replication" in data:
+        groups.append(("Gazebo run 2",data["replication"]["gazebo"]["cases"]))
+    for name,items in groups:
+        for row in items:
+            series=name
+            elapsed=row["nav_s"] if "nav_s" in row else row["steps"]/10
+            metric="N/A"
+            if "log_sha256" in row:
+                metric="Pass" if row["integration_pass"] else "Failed"
+            original=row.get("log_sha256") or data["isaac"]["raw_sha256"]["episodes.json.gz"]
+            yield ("|".join((series,row["layout"],row["method"])),series,row.get("split","paired"),
+                   row["layout"],row["method"],row["outcome"],elapsed,row.get("exit_s"),
+                   row.get("post_exit_s") if row["outcome"]=="success" else None,
+                   row["path_m"],row["min_clearance_m"],metric,page.relative_to(base).as_posix(),original)
+
+
 def values(base):
+    if platform_page(base).is_file():
+        yield from platform_values(base)
+        return
     for series,sub in (("Gazebo main","study.json"),("Gazebo filter","Transfer/study.json"),("Gazebo detour","Guidance/study.json")):
         if sub.startswith(("Transfer","Guidance")) and not (base/sub).exists():continue
         raw=(base/sub).read_bytes()
@@ -46,7 +76,10 @@ def load(base,memory=False):
     else:
         dest=ROOT/"Review"
         dest.mkdir(exist_ok=True)
-        target=dest/(base.name+".sqlite3")
+        name=base.name
+        if platform_page(base).is_file():
+            name="qingyun-"+name+"-"+hashlib.sha256(platform_page(base).read_bytes()).hexdigest()[:16]
+        target=dest/(name+".sqlite3")
     db=sqlite3.connect(target,timeout=5)
     db.executescript(SCHEMA)
     src=sorted(values(base))
@@ -71,6 +104,14 @@ def store(db,key,body,revision):
 def verify(base):
     db=load(base,True)
     src=sorted(values(base))
+    if platform_page(base).is_file():
+        assert len(search(db,scope="Gazebo run 1"))==18
+        assert len(search(db,scope="Isaac Lab"))==318
+        assert len(search(db,scope="Isaac Lab",split="standard"))==180
+        assert len(search(db,scope="Isaac Lab",split="varied"))==120
+        assert len(search(db,scope="Gazebo run 2")) in (0,18)
+        assert len(src)==len(search(db)) in (336,354)
+        return check_notes(db,src,"Gazebo run 1")
     rows=search(db,scope="Gazebo main")
     if (base/"Guidance/study.json").exists():assert len(search(db,scope="Gazebo detour",method="APF-VG"))==6
     if (base/"Ablation/summary.json").exists():assert len(search(db,scope="Isaac factorial"))==1908
@@ -79,8 +120,12 @@ def verify(base):
         finding=search(db,"Isaac holdout","APF-VG",layout="93060")
         assert len(finding)==1 and finding[0][3]=="u_stress-93060"
     assert len(rows)==14 and len(search(db,scope="Isaac main",split="standard"))==180
+    check_notes(db,src,"Gazebo main")
+
+
+def check_notes(db,src,series):
     assert len(search(db,layout="' OR 1=1 --"))==0
-    u=search(db,"Gazebo main","PPO",layout="50009")
+    u=search(db,series,"PPO",layout="50009")
     assert len(u)==1 and u[0][3]=="u_trap-50009"
     key=u[0][0]
     store(db,key,"Compare exit time",0)
@@ -106,6 +151,11 @@ def view(base):
     from tkinter import ttk,messagebox
     import webbrowser
     db=load(base)
+    platform=platform_page(base).is_file()
+    label="Qingyun-2" if platform and base.name=="Fixtures" else base.name
+    series=[r[0]for r in db.execute("SELECT DISTINCT series FROM measurement ORDER BY 1")]
+    if not platform:
+        series.sort(key=lambda t:t!="Gazebo main")
     app=tk.Tk()
     app.title("WIA3002    |    Flight records and review")
     app.configure(background="#f4f7fa")
@@ -118,14 +168,14 @@ def view(base):
     style.configure("Treeview.Heading",font=("Segoe UI Semibold",10),background="#dbe9ee")
     style.map("Treeview",background=[("selected","#0b696f")],foreground=[("selected","white")])
     style.configure("TButton",padding=(10,5),background="#e3eef1")
-    tk.Label(app,text="Flight records    /    "+base.name,anchor="w",background="#122e44",foreground="white",
+    tk.Label(app,text="Flight records    /    "+label,anchor="w",background="#122e44",foreground="white",
              font=("Segoe UI Semibold",19),padx=20,pady=14).pack(fill="x")
     area=ttk.Frame(app,padding=(20,12))
     area.pack(fill="both",expand=True)
     controls=ttk.Frame(area)
     controls.pack(fill="x")
     fields=[]
-    for j,(label,options,width) in enumerate([("Experiment",["Gazebo main","Gazebo filter","Gazebo detour","Isaac main","Isaac sensitivity","Isaac factorial","Isaac holdout"],21),
+    for j,(label,options,width) in enumerate([("Experiment",series,21),
         ("Method",[r[0] for r in db.execute("SELECT DISTINCT method FROM measurement ORDER BY 1")],16),
         ("Result",["success","timeout","collision"],12),("Layout or seed",[],20),("Sample",["paired","standard","varied"],12)]):
         ttk.Label(controls,text=label).grid(row=0,column=j,sticky="w")
@@ -137,9 +187,9 @@ def view(base):
     count.grid(row=1,column=6,padx=13)
     frame=ttk.Frame(area)
     frame.pack(fill="both",expand=True,pady=8)
-    cols=("Experiment","Sample","Layout","Method","Outcome","Nav s","Exit s","After s","Path m","Margin m","Landing","Note")
+    cols=("Experiment","Sample","Layout","Method","Outcome","Nav s","Exit s","After s","Path m","Margin m","Link" if platform else "Landing","Note")
     tree=ttk.Treeview(frame,columns=cols,show="headings",height=13,selectmode="browse")
-    for k,w in zip(cols,(134,76,170,75,80,60,60,60,62,76,67,48)):
+    for k,w in zip(cols,(134,76,170,101,80,60,60,60,62,76,67,48)):
         tree.column(k,width=w,minwidth=38,anchor="w" if w>=76 else "center")
         tree.heading(k,text=k,anchor="w" if w>=76 else "center")
     ybar=ttk.Scrollbar(frame,orient="vertical",command=tree.yview)
@@ -150,7 +200,7 @@ def view(base):
     tree.tag_configure("timeout",foreground="#76550b")
     detail=ttk.Label(area,font=("Segoe UI Semibold",10))
     detail.pack(fill="x")
-    ttk.Label(area,text="Times use simulation seconds. After exit requires both an exit and arrival. Margin uses the 0.20 m disk proxy.").pack(anchor="w",pady=3)
+    ttk.Label(area,text=("Simulation seconds. Margin uses the 0.3394 m disk. Link shows the flight integration check. Replay is available for paired routes." if platform else "Times use simulation seconds. After exit requires both an exit and arrival. Margin uses the 0.20 m disk proxy.")).pack(anchor="w",pady=3)
     ttk.Label(area,text="Private review note    /    Saved locally, separate from the experiment",font=("Segoe UI Semibold",10)).pack(anchor="w",pady=(7,4))
     note=tk.Text(area,height=3,wrap="word",font=("Segoe UI",11),background="white",relief="solid",highlightthickness=0,borderwidth=1)
     note.pack(fill="x")
@@ -200,6 +250,15 @@ def view(base):
                 else:webbrowser.open(directory.as_uri())
     def replay():
         if not active:return
+        if platform:
+            if active[2]!="paired":
+                messagebox.showinfo("Episode summary","Only the six paired layouts include paths. The standard and varied groups have summary rows.")
+                return
+            from urllib.parse import urlencode
+            kind={"Gazebo run 1":"gazebo","Gazebo run 2":"repeat","Isaac Lab":"isaac"}[active[1]]
+            fragment=urlencode({"track":kind,"layout":active[3],"method":active[4]})
+            webbrowser.open(platform_page(base).as_uri()+"#"+fragment)
+            return
         ids=[x["id"] for x in json.loads((base/"study.json").read_bytes())["layouts"]]
         if active[1]=="Isaac holdout":
             left=active[4] if active[4]!="PPO" else "APF-VG"
@@ -231,6 +290,7 @@ if __name__=="__main__":
     parser.add_argument("--check",action="store_true")
     args=parser.parse_args()
     base=args.study.resolve()
-    if base.parent!=ROOT/"Runs":raise SystemExit("Expected project study folder")
+    if base.parent!=ROOT/"Runs" and base!=ROOT.parent/"Platform/Fixtures":
+        raise SystemExit("Expected project study folder or the published platform profile")
     if args.check:verify(base)
     else:view(base)

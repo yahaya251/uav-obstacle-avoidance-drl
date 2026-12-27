@@ -20,8 +20,15 @@ def save():
 save()
 sys.path.insert(0,str(SOURCE))
 import orbit
-orbit.live(batch,bank)
-dest.write_text((SOURCE.parent/"Display/live.html.in").read_text(encoding="utf-8").replace("@BANK@",json.dumps(bank)),encoding="utf-8")
+import tarfile
+vehicle=None
+with tarfile.open(batch/"input.tar.gz") as bundle:
+    if "qingyun2.json" in bundle.getnames():
+        vehicle=json.load(bundle.extractfile("qingyun2.json"))
+orbit.live(batch,bank,vehicle)
+page=(SOURCE.parent/"Display/live.html.in").read_text(encoding="utf-8").replace("@BANK@",json.dumps(bank))
+if vehicle:page=page.replace("X500 flight monitor","Qingyun-2 flight monitor")
+dest.write_text(page,encoding="utf-8")
 if "--open" in sys.argv:
     os.startfile(dest)
     os.startfile(batch/"Live-3D.html")
