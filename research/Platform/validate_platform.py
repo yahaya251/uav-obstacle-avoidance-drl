@@ -99,7 +99,8 @@ def replay(capture, layout, decisions, poses):
     ticks = [p["sim_s"] for p in poses]
     previous = -1
     out = dict(cloud_samples=0, max_cloud_age_s=0., max_origin_gap_m=0., max_sensor_error_m=0.,
-               points_returned=0, points_in_band=0, missing_sectors=0, blind_hits=0)
+               points_returned=0, points_in_band=0, missing_sectors=0, blind_hits=0,
+               input_width=pm.OBS_WIDTH, capped_returns=0, flags_checked=0)
     for i, rec in enumerate(decisions):
         frame = rec["lidar"]
         t = frame["stamp"]
@@ -118,6 +119,10 @@ def replay(capture, layout, decisions, poses):
         require(len(cloud) == frame["points"] and int(counts.sum()) == frame["band"] > 0
                 and np.max(np.abs(offset-frame["offset"])) < 1e-8 and frame["near"] == near
                 and np.flatnonzero(counts == 0).tolist() == frame["missing"], "Sensor return mismatch")
+        pm.validate_observation(rec["obs"])
+        require(np.array_equal(rec["obs"][40:], counts > 0), "Incorrect sector coverage supplied to policy")
+        out["flags_checked"] += len(counts)
+        out["capped_returns"] += int(np.count_nonzero((counts > 0) & (ranges == pm.NAV["policy_range_m"])))
         error = float(np.max(np.abs(ranges - pm.NAV["policy_range_m"] * np.array(rec["obs"][:36]))))
         require(error <= 1e-5, f"Sector mismatch at decision {i+1}")
         if i % 40 == 0:

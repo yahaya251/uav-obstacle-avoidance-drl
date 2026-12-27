@@ -23,6 +23,13 @@ STOP = RADIUS + NAV["stop_margin_m"]
 MAX_RANGE = LASER["range_by_reflectivity_m"][str(LASER["reflectivity_pct"])]
 POINTS = LASER["points_s"] // LASER["driver_hz"]
 DT = 1.0 / NAV["decision_hz"]
+# The sensor profile is unchanged. These constants define the controller interface.
+OBS_WIDTH = 76
+HARD_STOP = RADIUS + .25
+RETREAT_SPEED = .20
+RETREAT_BUFFER = .07
+NEAR_BAND = .03
+DIRECTIONS = tuple((math.cos(i * math.tau / 36), math.sin(i * math.tau / 36)) for i in range(36))
 OFFSET = AIR["wheelbase_m"] / math.sqrt(8)
 # Body FLU. PX4 control allocation uses FRD, so the Y coordinate changes sign.
 HUBS = [(sx * OFFSET, sy * OFFSET) for sx, sy in ((1, -1), (-1, 1), (1, 1), (-1, -1))]
@@ -97,6 +104,56 @@ def project(points, sensor_offset):
     # Below the LIO cutoff use a stop sentinel, never an invented clear return.
     np.minimum.at(ranges, sector, np.where(near, 0.0, np.hypot(xy[:, 0], xy[:, 1])))
     return ranges, np.bincount(sector, minlength=36), int(near.sum())
+
+
+def coverage(missing):
+    """True return support, computed before clipping. Zero is never evidence of free space."""
+    present = [1.] * 36
+    for i in missing:
+        if not isinstance(i, (int, np.integer)) or not 0 <= i < 36 or present[i] == 0:
+            raise ValueError("Invalid absent sector")
+        present[i] = 0.
+    if not any(present):
+        raise ValueError("Empty observation band")
+    return present
+
+
+def validate_observation(obs):
+    if (len(obs) != OBS_WIDTH or not all(map(math.isfinite, obs))
+            or any(not 0 <= r <= 1 for r in obs[:36]) or not any(obs[40:])
+            or any(m not in (0, 1) or (not m and r != 1) for r, m in zip(obs[:36], obs[40:]))):
+        raise ValueError("Expected 36 distances, goal, velocity and 36 binary return flags")
+
+
+def retreat(obs, action, previous, dt):
+    """Return None for normal control, zero for hold, or a bounded outward correction.
+
+    Use only the scan and velocity. A near alarm is zero. Require the three
+    sectors in the retreat cone to have returns and clearance. Every close
+    return must be on the same side (at most 70 degrees from the nearest).
+    """
+    validate_observation(obs)
+    if not 0 < dt <= .12 or not all(map(math.isfinite, (*action, *previous))):
+        raise ValueError("Invalid motion sample")
+    distances = [r * NAV["policy_range_m"] for r in obs[:36]]
+    i = min(range(36), key=distances.__getitem__)
+    if distances[i] > STOP:
+        return None
+    hold = (0., 0.)
+    if distances[i] <= HARD_STOP or math.hypot(*action) <= 1e-8:
+        return hold
+    if any(not obs[40+j] or distances[j] < STOP + RETREAT_BUFFER
+           for j in ((i+17) % 36, (i+18) % 36, (i+19) % 36)):
+        return hold
+    if any(r <= STOP + NEAR_BAND and 7 < (j-i) % 36 < 29 for j, r in enumerate(distances)):
+        return hold
+    x, y = DIRECTIONS[i]
+    dv = dt * NAV["acceleration_m_s2"]
+    along = -(previous[0]*x + previous[1]*y)
+    lateral = previous[0]*y - previous[1]*x
+    speed = min(RETREAT_SPEED, along + math.sqrt(max(0., dv*dv-lateral*lateral)))
+    v = (-x*speed, -y*speed)
+    return v if speed > 1e-6 and math.dist(v, previous) <= dv + 1e-7 else hold
 
 
 def raycast(layout, position, attitude=(0, 0, 0), phase=0):

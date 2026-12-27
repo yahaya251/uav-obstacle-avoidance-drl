@@ -61,10 +61,12 @@ def scan(geo, position):
     visible = ((z >= geo.low) & (z <= geo.wall_high)
                & (slant >= LASER["physical_min_m"]) & (slant <= MAX_RANGE))
     reduced = torch.where(slant < LIO["blind_m"], 0., nearest)
-    distances = reduced.masked_fill(~visible, NAV["policy_range_m"]).clamp_max(NAV["policy_range_m"])
-    result = position.new_full((position.shape[0], NAV["sector_count"]), NAV["policy_range_m"])
+    # Infinity retains the absence of a return until after sector reduction.
+    # A finite, far hit and a missing sector both clip to 6 m but differ in support.
+    distances = reduced.masked_fill(~visible, torch.inf)
+    result = position.new_full((position.shape[0], NAV["sector_count"]), torch.inf)
     result.scatter_reduce_(1, geo.bins.expand(position.shape[0], -1), distances, reduce="amin")
-    return result
+    return result.clamp_max(NAV["policy_range_m"]), result.isfinite()
 
 
 def author(stage, root, box, cylinder):

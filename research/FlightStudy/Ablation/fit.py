@@ -99,8 +99,8 @@ if __name__=="__main__":
     args.control=False
     args.device="cuda:0"
     pinned=HERE.parent/"Policy/train.py"
-    if sha(pinned)!="78b7c9c5f3eeceedee304c1758559634745dd8bc36cde15cfdb9a5c3b76801f4":raise ValueError("Wrong registered teacher")
-    if sha(train.__file__)!="5310c4b28a8a01a8ea471b94d25b02ac7c752a291ff9f32f3461527c0acfaad0":
+    if sha(pinned)!="b02fe23791509474ae006ce63be584072e8959ee507d1a580592ebbb54e508c3":raise ValueError("Wrong registered teacher")
+    if sha(train.__file__)!="bf65e4b4a6b465b3fbe979d968c1664617534f359db381e5abab551f40bf38eb":
         raise ValueError("Unreviewed base trainer")
     if args.output.parent.name!=args.cell or args.output.name!="seed"+str(args.seed):raise ValueError("Cell mismatch")
     long_route=args.cell.startswith("long")

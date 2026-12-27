@@ -18,6 +18,18 @@ def html(data, air):
         raise ValueError("Unexpected template fields")
     def encode(obj):
         return json.dumps(obj, allow_nan=False, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
+    if "replication" in data:
+        example = json.loads((HERE/"Fixtures/flag_example.json").read_bytes())
+        cases = data["gazebo"]["cases"]
+        if any(r["log_sha256"] == example["log_sha256"] for r in cases):
+            import flag_example
+            case, = (r for r in cases if r["log_sha256"] == example["log_sha256"])
+            flag_example.verify(example, case)
+            insert = (HERE/"Flag.html.in").read_text(encoding="utf8")
+            where = '<section class="card"><div class="row"><h2>All recorded outcomes'
+            if template.count(where) != 1 or insert.count("__EXAMPLE__") != 1:
+                raise ValueError("Missing flag experiment marker")
+            template = template.replace(where, insert.replace("__EXAMPLE__", encode(example))+where)
     return template.replace("__DATA__", encode(data)).replace("__AIR__", encode(air))
 
 
@@ -29,18 +41,23 @@ def extract(file):
     return json.loads(records[0][len("const D="):-1])
 
 
+def exit_times(row):
+    return [round(row[k], 4) if row[k] is not None else None for k in ("exit_s", "post_exit_s")]
+
+
 def csv_text(data):
     text = io.StringIO()
     writer = csv.writer(text, lineterminator="\n")
     writer.writerow(["track", "split", "layout", "controller", "outcome", "navigation_s", "path_m",
-                     "goal_distance_m", "min_clearance_m", "guard_steps", "integration", "decision_count"])
+                     "goal_distance_m", "min_clearance_m", "guard_steps", "integration", "decision_count",
+                     "retreat_steps", "missing_sectors", "capped_returns", "exit_s", "post_exit_s"])
     for track, samples in (("Isaac Lab", data["isaac"]["cases"]), ("Gazebo", data["gazebo"]["cases"])):
         for r in samples:
             timing = r["nav_s"] if "nav_s" in r else r["steps"] / 10
             writer.writerow([track, r.get("split", "paired"), r["layout"], r["method"], r["outcome"],
                              round(timing, 4), round(r["path_m"], 5), round(r["goal_m"], 5),
                              round(r["min_clearance_m"], 5), r["guard_steps"], r.get("integration_pass", ""),
-                             r.get("decision_count", "")])
+                             r.get("decision_count", ""), r["retreat_steps"], r["missing_sectors"], r["capped_returns"], *exit_times(r)])
     return text.getvalue()
 
 
@@ -54,7 +71,7 @@ def verify_pair(first, repeat, study):
             raise ValueError("Different " + name)
     if set(first["runs"].values()) & set(repeat["runs"].values()):
         raise ValueError("The studies must have independent acquisition paths")
-    for name in ("cases", "paired", "counts", "stage", "cpu_max_error_m", "cuda_device"):
+    for name in ("cases", "paired", "paths_mm", "other_layouts", "counts", "stage", "cpu_max_error_m", "cuda_device"):
         if first["isaac"][name] != repeat["isaac"][name]:
             raise ValueError("Isaac records differ. Keep both studies in separate reviews.")
     if first["isaac"]["raw_sha256"]["layouts.json"] != repeat["isaac"]["raw_sha256"]["layouts.json"]:
@@ -87,13 +104,14 @@ def replication_text(review):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(["run", "track", "layout", "controller", "outcome", "navigation_s", "path_m",
                      "goal_distance_m", "min_clearance_m", "guard_steps", "integration", "decision_count",
-                     "missing_sectors", "cloud_samples", "max_cloud_age_s", "log_sha256"])
+                     "missing_sectors", "cloud_samples", "max_cloud_age_s", "log_sha256", "retreat_steps", "capped_returns", "exit_s", "post_exit_s"])
     for r in repeat["gazebo"]["cases"]:
         run = repeat["runs"]["current" if r["method"] == "PPO" else "frozen"]
         writer.writerow([run, "Gazebo", r["layout"], r["method"], r["outcome"], round(r["nav_s"], 4),
                          round(r["path_m"], 5), round(r["goal_m"], 5), round(r["min_clearance_m"], 5),
                          r["guard_steps"], r["integration_pass"], r["decision_count"], r["missing_sectors"],
-                         r["cloud_samples"], round(r["max_cloud_age_s"], 4), r["log_sha256"]])
+                         r["cloud_samples"], round(r["max_cloud_age_s"], 4), r["log_sha256"],
+                         r["retreat_steps"], r["capped_returns"], *exit_times(r)])
     return stream.getvalue()
 
 

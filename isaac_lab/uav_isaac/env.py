@@ -131,6 +131,9 @@ class UAVEnv(DirectRLEnv):
             self._initial_clearance = self.geometry.clearance(self.position)
             self._min_clearance = self._initial_clearance.clone()
             self._clearance_stops = torch.zeros(self.num_envs, dtype=torch.int64, device=self.device)
+            self._outward_ticks = torch.zeros_like(self._clearance_stops)
+            self._missing = torch.zeros_like(self._clearance_stops)
+            self._far_hits = torch.zeros_like(self._clearance_stops)
             self._episode_return = self.position.new_zeros(self.num_envs)
         self._position_origin = self.scene.env_origins.to(dtype=self.position.dtype).clone()
         self._world_pose = self.position.new_zeros((self.num_envs, 7))
@@ -142,7 +145,7 @@ class UAVEnv(DirectRLEnv):
         self._initial_center_range = self._center_range
 
     def _refresh_sensing(self):
-        raw_ranges = self.geometry.ranges(self.position)
+        raw_ranges = self.geometry.ranges(self.position, with_support=True)
         self._policy_obs, self._min_range = self.geometry.observe(
             self.position, self.velocity, ranges=raw_ranges,
         )
@@ -156,6 +159,7 @@ class UAVEnv(DirectRLEnv):
         previous_position, previous_velocity = self.position, self.velocity
         self.velocity, near_stop = limit_velocity_batch(
             actions, previous_velocity, self._min_range, self.step_dt,
+            self._policy_obs, self.geometry.sector_directions,
         )
         self.position = previous_position + self.velocity * self.step_dt
         self._collision = self.geometry.collision(previous_position, self.position)
@@ -167,6 +171,10 @@ class UAVEnv(DirectRLEnv):
             self._path_length += torch.linalg.vector_norm(self.position - previous_position, dim=-1)
             self._min_clearance = torch.minimum(self._min_clearance, self.geometry.clearance(self.position))
             self._clearance_stops += near_stop
+            if PLATFORM:
+                self._outward_ticks += (self._min_range <= PLATFORM.STOP) & ~near_stop
+                self._missing += (self._policy_obs[:, 40:] == 0).sum(dim=1)
+                self._far_hits += ((self._policy_obs[:, 40:] == 1) & (self._policy_obs[:, :36] == 1)).sum(dim=1)
         self._observations_current = False
         self.extras.pop("final_obs", None)
 
@@ -219,6 +227,12 @@ class UAVEnv(DirectRLEnv):
             "guard_stop_steps": self._clearance_stops.clone(),
             "episode_return": self._episode_return.clone(),
         }
+        if PLATFORM:
+            self.extras["episode_outcome"].update(
+                retreat_steps=self._outward_ticks.clone(),
+                missing_sectors=self._missing.clone(),
+                capped_returns=self._far_hits.clone(),
+            )
         return reward
 
     def _reset_idx(self, env_ids: Sequence[int]):
@@ -230,6 +244,9 @@ class UAVEnv(DirectRLEnv):
             self._path_length[indices] = 0.0
             self._min_clearance[indices] = self._initial_clearance[indices]
             self._clearance_stops[indices] = 0
+            self._outward_ticks[indices] = 0
+            self._missing[indices] = 0
+            self._far_hits[indices] = 0
             self._episode_return[indices] = 0.0
         # Layouts are fixed. Replace only the reset rows with the precomputed
         # start scans and keep the old observation tensor for PPO bootstrapping.

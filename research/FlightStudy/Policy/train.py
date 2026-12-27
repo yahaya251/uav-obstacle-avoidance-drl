@@ -60,7 +60,7 @@ def demonstrations(bank, device, learner=None, beta=1.):
         if learner is not None:
             proposed = obs.new_tensor(learner.predict(obs.cpu().numpy(),deterministic=True)[0])
             behaviour = beta*action+(1-beta)*proposed
-        v, stop = limit_velocity_batch(behaviour, vel, minimum, DT)
+        v, stop = limit_velocity_batch(behaviour, vel, minimum, DT, obs, geo.sector_directions)
         nxt = pos + v*DT
         features.append(obs)
         labels.append(action)
@@ -84,14 +84,13 @@ def demonstrations(bank, device, learner=None, beta=1.):
     report = {r["id"]:int(n) for r,n in zip(bank,(good.sum(dim=0)+tail.sum(dim=0)).cpu().tolist(),strict=True)}
     from uav_isaac import PLATFORM
     if PLATFORM and learner is None:
-        # Identify zero-row starts analytically before any supervision.
-        # Never move these starts, disable the guard or discard test episodes.
-        start_obs, first = geo.observe(geo.start, torch.zeros_like(geo.start))
-        blocked = {r["id"] for r, gap in zip(bank, first.cpu().tolist()) if gap <= PLATFORM.STOP}
+        # A hold is a failed route. No changes to starting positions or the episode budget.
+        _, first = geo.observe(geo.start, torch.zeros_like(geo.start))
+        tight = [r["id"] for r, gap in zip(bank, first.cpu().tolist()) if gap <= PLATFORM.STOP]
         missing = {key for key, n in report.items() if not n}
-        if missing != blocked or len(blocked) == len(bank):
-            raise RuntimeError(f"Unexpected missing teacher routes {sorted(missing ^ blocked)}")
-        print("Training starts already inside stop margin",sorted(blocked),flush=True)
+        if missing:
+            raise RuntimeError(f"Missing teacher routes {sorted(missing)}")
+        print("Recovered training starts inside the soft margin", sorted(tight), flush=True)
     elif not all(report[r["id"]] for r in bank if r["family"] in ("u_trap","u_stress")):
         raise RuntimeError("Teacher failed a training U")
     return data,report
@@ -109,7 +108,7 @@ if __name__=="__main__":
         from uav_isaac import use_qingyun
         platform=use_qingyun()
     args.control=False
-    if sha(train.__file__)!="5310c4b28a8a01a8ea471b94d25b02ac7c752a291ff9f32f3461527c0acfaad0":
+    if sha(train.__file__)!="bf65e4b4a6b465b3fbe979d968c1664617534f359db381e5abab551f40bf38eb":
         raise ValueError("Unreviewed base trainer")
     train.demonstrations=demonstrations
     # Some Kit versions terminate the process in launcher.close(). Attach
@@ -124,6 +123,11 @@ if __name__=="__main__":
               examples_note="Rows after reweighting include a second copy of U phases 2 and 3")
             if args.qingyun:
                 meta.update(platform_sha256=platform.SPEC_HASH,platform="Qingyun-2",
+                            input_width=platform.OBS_WIDTH,
+                            deployment="76D: 36 clipped ranges, 2 goal, 2 velocity, 36 return flags. No map.",
+                            training_variant="BC with sector dropout, relabelling, mixed-layout anchored PPO",
+                            dropout="BC and anchors: 30% random 1-6, 18% contiguous 2-6, 12% false 1-4, 5% all valid, 35% unchanged",
+                            recovery="Shared scan-only outward correction in the soft band",
                             sensor_sha256=sha(platform.ROOT/"mid360_torch.py"),
                             sensor_model_sha256=sha(platform.ROOT/"platform_model.py"),
                             geometry_sha256=sha(LAB/"uav_isaac/geometry.py"),

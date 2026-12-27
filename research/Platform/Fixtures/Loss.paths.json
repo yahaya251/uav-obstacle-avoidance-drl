@@ -1,0 +1,8 @@
+{
+  "schema": "loss-replay/1",
+  "archive_sha256": "f75767c1bc63c86485e57d2860e6065a5a44c744e0d1de61413f68df6cabbcf7",
+  "csv_sha256": "552b6507f2616cc41a4b9fdb0cd01293526d3fd67a5dcbb63cfe4850bebcf7ce",
+  "samples": 646690,
+  "trajectories": 4200,
+  "mm_path_sha256": "a276b78fc2d0bf21f36148a55b222bc243f63fc542cf471f5b259eb07693e49c"
+}

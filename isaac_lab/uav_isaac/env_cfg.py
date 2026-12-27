@@ -48,8 +48,8 @@ class UAVEnvCfg(DirectRLEnvCfg):
     episode_length_s = CONTROL_PERIOD_S * EPISODE_STEPS
     action_space = gym.spaces.Box(-1.0, 1.0, shape=(2,), dtype=np.float32)
     observation_space = gym.spaces.Box(
-        low=np.array([0.0] * 36 + [-1.0] * 4, dtype=np.float32),
-        high=np.ones(40, dtype=np.float32),
+        low=np.array([0.0] * 36 + [-1.0] * 4 + ([0.0] * 36 if PLATFORM else []), dtype=np.float32),
+        high=np.ones(PLATFORM.OBS_WIDTH if PLATFORM else 40, dtype=np.float32),
     )
     state_space = 0
     compute_final_obs = True

@@ -84,7 +84,7 @@ def set_trace(line, positions, altitude=0.065):
 class PairedHUD:
     """Fixed labels in the viewport and world-space annotations anchored to each body."""
 
-    def __init__(self, env, policy_label):
+    def __init__(self, env, policy_label, active_pairs=PAIRS):
         self.env = env
         self.origins = env.scene.env_origins.detach().cpu().tolist()
         self.roots = env.scene.env_prim_paths
@@ -95,7 +95,7 @@ class PairedHUD:
         self.lines, self.poses = {}, {}
         self.altitude = ALTITUDE_M if PLATFORM else .065
         self.paused = False
-        for slots in PAIRS:
+        for slots in active_pairs:
             for i, side in zip(slots, SIDES):
                 if PLATFORM:
                     self.poses[i], self.lines[i] = flight_visual(stage, self.roots[i], side, self.altitude)
@@ -161,7 +161,12 @@ class PairedHUD:
             state = outcome.get("outcome", "running").upper()
             seconds = outcome.get("steps", cycle.step) * cycle.period
             distance = snap["goal_distance_m"][side]
-            self.status[side].text = f"{state}    /    {seconds:.1f} s    /    {distance:.2f} m to goal"
+            detail = ""
+            if self.poses:
+                valid = int(self.env._policy_obs[slot, 40:].sum().item())
+                retreat = int(self.env._outward_ticks[slot].item())
+                detail = f"    /    {valid}/36 seen    /    {retreat} retreat ticks"
+            self.status[side].text = f"{state}    /    {seconds:.1f} s    /    {distance:.2f} m{detail}"
             line = self.lines[slot]
             set_trace(line, cycle.trails[side], self.altitude)
             if self.poses:

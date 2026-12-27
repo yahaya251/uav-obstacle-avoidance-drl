@@ -1,0 +1,263 @@
+{
+  "schema": "coverage-mechanisms/1",
+  "scope": "Torch geometry diagnostics only",
+  "rows": 1530,
+  "platform_sha256": "d6ebc46ef5dcfe52aba7ea03f25bc06a1037c4c40ecb5953e99a0a208e81dbc8",
+  "script": "dab80f1fc408adb5c3a20431e4ca2a79a4c813af284310684f2d1c461c13635f",
+  "actors": {
+    "PPO-frozen": "88b98a2cb65f8a1e7f2ca65a3a9bb6c3eb761b635b92a7e8c8a8edfb302de749",
+    "PPO": "95a11f5ae730d3d2c5653d17af91e4876a822dbac33fb16bbd1e418e38fc5fdf"
+  },
+  "dt": 0.1,
+  "horizon": 240,
+  "device": "cuda:0",
+  "counts": {
+    "paired": {
+      "prior_hold": {
+        "n": 6,
+        "success": 6,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 694,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "prior_retreat": {
+        "n": 6,
+        "success": 6,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 694,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "current_hold": {
+        "n": 6,
+        "success": 6,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 685,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "current_retreat": {
+        "n": 6,
+        "success": 6,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 685,
+        "hold_steps": 0,
+        "retreat_steps": 0,
+        "changed_actions": 662,
+        "mean_change_m_s": 0.027666357518248173
+      },
+      "current_all_valid": {
+        "n": 6,
+        "success": 6,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 684,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      }
+    },
+    "standard": {
+      "prior_hold": {
+        "n": 60,
+        "success": 60,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 6709,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "prior_retreat": {
+        "n": 60,
+        "success": 60,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 6709,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "current_hold": {
+        "n": 60,
+        "success": 60,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 6663,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "current_retreat": {
+        "n": 60,
+        "success": 60,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 6663,
+        "hold_steps": 0,
+        "retreat_steps": 0,
+        "changed_actions": 6385,
+        "mean_change_m_s": 0.030133045745159837
+      },
+      "current_all_valid": {
+        "n": 60,
+        "success": 60,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 6627,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      }
+    },
+    "varied": {
+      "prior_hold": {
+        "n": 40,
+        "success": 37,
+        "timeout": 3,
+        "collision": 0,
+        "steps": 6054,
+        "hold_steps": 720,
+        "retreat_steps": 0
+      },
+      "prior_retreat": {
+        "n": 40,
+        "success": 40,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 5769,
+        "hold_steps": 0,
+        "retreat_steps": 7
+      },
+      "current_hold": {
+        "n": 40,
+        "success": 37,
+        "timeout": 3,
+        "collision": 0,
+        "steps": 5961,
+        "hold_steps": 720,
+        "retreat_steps": 0
+      },
+      "current_retreat": {
+        "n": 40,
+        "success": 40,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 5662,
+        "hold_steps": 0,
+        "retreat_steps": 7,
+        "changed_actions": 5585,
+        "mean_change_m_s": 0.026471324443659485
+      },
+      "current_all_valid": {
+        "n": 40,
+        "success": 40,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 5676,
+        "hold_steps": 0,
+        "retreat_steps": 7
+      }
+    },
+    "new_standard": {
+      "prior_hold": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 11115,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "prior_retreat": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 11115,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "current_hold": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 11041,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      },
+      "current_retreat": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 11041,
+        "hold_steps": 0,
+        "retreat_steps": 0,
+        "changed_actions": 10582,
+        "mean_change_m_s": 0.03024795907073635
+      },
+      "current_all_valid": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 10966,
+        "hold_steps": 0,
+        "retreat_steps": 0
+      }
+    },
+    "new_varied": {
+      "prior_hold": {
+        "n": 100,
+        "success": 99,
+        "timeout": 1,
+        "collision": 0,
+        "steps": 14569,
+        "hold_steps": 240,
+        "retreat_steps": 0
+      },
+      "prior_retreat": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 14468,
+        "hold_steps": 0,
+        "retreat_steps": 1
+      },
+      "current_hold": {
+        "n": 100,
+        "success": 99,
+        "timeout": 1,
+        "collision": 0,
+        "steps": 14313,
+        "hold_steps": 240,
+        "retreat_steps": 0
+      },
+      "current_retreat": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 14210,
+        "hold_steps": 0,
+        "retreat_steps": 1,
+        "changed_actions": 13498,
+        "mean_change_m_s": 0.025769005003518648
+      },
+      "current_all_valid": {
+        "n": 100,
+        "success": 100,
+        "timeout": 0,
+        "collision": 0,
+        "steps": 14229,
+        "hold_steps": 0,
+        "retreat_steps": 1
+      }
+    }
+  },
+  "sha256": "f91cc33ce936aff55aa9e3fb027da2a5a1d0aa84daa8e73c14e42e05f1505e61",
+  "kit_matched": 212
+}

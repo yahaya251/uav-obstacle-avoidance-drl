@@ -70,11 +70,12 @@ class PlanarGeometry:
             and bool(((self.circles[..., 2] > 0) | ~self.obstacle_mask).all())
         )
 
-    def ranges(self, position):
+    def ranges(self, position, *, with_support=False):
         """Return projected Mid-360 sectors or the legacy 720-ray scan."""
         if PLATFORM:
             import mid360_torch
-            return mid360_torch.scan(self, position)
+            ranges, support = mid360_torch.scan(self, position)
+            return (ranges, support) if with_support else ranges
         wall_distances = (self.wall_coordinates - position[:, None, :]) * self.inverse_directions
         wall_distances = wall_distances.masked_fill(
             self.parallel_to_walls | (wall_distances < 0), torch.inf
@@ -91,18 +92,23 @@ class PlanarGeometry:
         return torch.minimum(wall_ranges, hits.amin(dim=1)).clamp_max(CONFIG.sensor_range)
 
     def observe(self, position, velocity, *, ranges=None):
-        """Return the shared 40-value observation and the nearest raw range."""
+        """Return the active observation and the nearest projected range."""
         if ranges is None:
-            ranges = self.ranges(position)
+            ranges = self.ranges(position, with_support=True)
         sectors = position.new_full((position.shape[0], CONFIG.rays), CONFIG.sensor_range)
         if PLATFORM:
-            if ranges.shape != sectors.shape:
+            if not isinstance(ranges, tuple):
+                raise ValueError("Need distances and pre-clipping support from the same exposure")
+            ranges, support = ranges
+            if ranges.shape != sectors.shape or support.shape != sectors.shape:
                 raise ValueError("Expected a projected 36-sector exposure")
             sectors = ranges
         else:
             sectors.scatter_reduce_(1, self.sectors, ranges, reduce="amin")
         relative = ((self.goal - position) / CONFIG.goal_scale).clamp(-1.0, 1.0)
         obs = torch.cat((sectors / CONFIG.sensor_range, relative, velocity / CONFIG.max_speed), dim=1)
+        if PLATFORM:
+            obs = torch.cat((obs, support.to(obs.dtype)), dim=1)
         return obs, sectors.amin(dim=1)
 
     def collision(self, old, new):
@@ -137,7 +143,7 @@ class PlanarGeometry:
         return torch.where(ready, CONFIG.max_speed * force / norm, 0.0)
 
 
-def limit_velocity_batch(actions, previous, minimum_range, dt):
+def limit_velocity_batch(actions, previous, minimum_range, dt, obs=None, directions=None):
     """Apply the project's speed, acceleration and near-obstacle rules."""
     if not math.isfinite(dt) or dt <= 0:
         raise ValueError("A positive finite update period is required.")
@@ -153,4 +159,30 @@ def limit_velocity_batch(actions, previous, minimum_range, dt):
     max_delta = CONFIG.max_acceleration * dt
     scale = max_delta / torch.linalg.vector_norm(delta, dim=-1, keepdim=True).clamp_min(max_delta)
     velocity = torch.where((valid & valid_range & ~near_stop)[:, None], previous + delta * scale, 0.0)
+    if PLATFORM and obs is not None:
+        if obs.shape != (velocity.shape[0], PLATFORM.OBS_WIDTH) or directions is None or dt > .12:
+            raise ValueError("Expected matching exposure and sector directions")
+        # Same tests as platform_model.retreat, vectorised for all active slots.
+        ranges = obs[:, :36] * PLATFORM.NAV["policy_range_m"]
+        flags = obs[:, 40:]
+        support = flags == 1
+        valid_obs = (obs.isfinite().all(dim=1) & support.any(dim=1) &
+                     (support | ((flags == 0) & (obs[:, :36] == 1))).all(dim=1) &
+                     ((obs[:, :36] >= 0) & (obs[:, :36] <= 1)).all(dim=1))
+        i = ranges.argmin(dim=1)
+        rel = (torch.arange(36, device=obs.device)[None, :] - i[:, None]) % 36
+        cone = (rel >= 17) & (rel <= 19)
+        clear = (~cone | (support & (ranges >= PLATFORM.STOP + PLATFORM.RETREAT_BUFFER))).all(dim=1)
+        aligned = ((ranges > PLATFORM.STOP + PLATFORM.NEAR_BAND) | (rel <= 7) | (rel >= 29)).all(dim=1)
+        direction = -directions[i]
+        along = (previous * direction).sum(dim=1)
+        lateral = previous[:, 0]*direction[:, 1] - previous[:, 1]*direction[:, 0]
+        speed = (along + (max_delta**2 - lateral.square()).clamp_min(0.).sqrt()).clamp_max(PLATFORM.RETREAT_SPEED)
+        outward = direction * speed[:, None]
+        move = (valid & valid_obs & near_stop & (minimum_range > PLATFORM.HARD_STOP) &
+                clear & aligned & (speed > 1e-6) & (actions.norm(dim=1) > 1e-8) &
+                ((outward - previous).norm(dim=1) <= max_delta + 1e-7))
+        velocity = torch.where(move[:, None], outward, velocity)
+        velocity = torch.where(valid_obs[:, None], velocity, 0.)
+        near_stop = (near_stop & ~move) | ~valid_obs
     return velocity, near_stop

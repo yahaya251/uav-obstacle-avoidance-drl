@@ -9,22 +9,28 @@ The main experiment uses a **Qingyun-2 model with a Livox Mid-360 approximation*
 ## See the routes
 
 1. Download a local copy and open [Review.html](research/Platform/Fixtures/Review.html) in a browser. The HTML is self-contained. No installation is required for playback.
-2. Start on the single post, select **All three controllers** and compare **Gazebo + PX4 · Run 1** with **Run 2**. Use **Top view** to see the turn, then **Inspect LiDAR** to see the input for each controller.
-3. Switch to **Isaac Lab** for the same layout. The paths start at the beginning of navigation. An overlay compares separate trials. Playback never commands the vehicle.
+2. Start on the single post, select **All three controllers** and compare **Gazebo + PX4 · Run 1** with **Run 2**. Use **Top view** to see the turn, then **Inspect LiDAR** to see the input for each controller. In run 1, [open decision 43](research/Platform/Fixtures/Review.html#track=gazebo&layout=single_obstacle-50001&method=PPO&time=4.204&sector=13) to change one flag and compare both networks on an otherwise identical input.
+3. Switch to **Isaac Lab** for any of 106 layouts. Try **Loop these three** to see the former stalls at 91000, 91005 and 91020. The overlay compares separate trials. Playback never commands a vehicle.
+4. Open [the loss comparison](research/Platform/Fixtures/Loss.html) to compare normal and perturbed scans. **First hold** explains a remaining timeout. Open [the three-room comparison](research/Platform/Fixtures/Transfer.html) for the same starting geometry in Isaac Lab and Gazebo.
 
 ## Read the evidence
 
-| Test | APF | Prior PPO | Retrained PPO |
+| Simulation and layout set | APF | Previous PPO (40 inputs) | Retrained PPO (76 inputs) |
 | --- | ---: | ---: | ---: |
-| Isaac Lab, paired | 4/6 | 5/6 | 6/6 |
-| Isaac Lab, standard | 43/60 | 50/60 | 60/60 |
-| Isaac Lab, varied | 0/40 | 32/40 | 37/40 |
-| Gazebo, run 1 | 4/6 | 4/6 | 6/6 |
-| Gazebo, run 2 | 4/6 | 3/6 | 6/6 |
+| Isaac Lab, shared layouts | 4/6 | 6/6 | 6/6 |
+| Isaac Lab, standard layouts | 43/60 | 60/60 | 60/60 |
+| Isaac Lab, varied layouts | 0/40 | 40/40 | 40/40 |
+| Gazebo and PX4, run 1 | 4/6 | 6/6 | 6/6 |
+| Gazebo and PX4, run 2 | 4/6 | 6/6 | 6/6 |
+| Gazebo and PX4, additional three starts | 0/3 | 3/3 | 3/3 |
 
-Each cell gives goals reached over attempts. The prior actor keeps its original weights. The retrained actor uses training demonstrations, learner-state corrections and supervised updates between PPO rollouts. Seed 17 was selected on 58/60 validation arrivals. All three methods share the new observation model. The 40 varied layouts concentrate on a single obstacle family.
+Each cell counts arrivals over attempts. The previous Qingyun-2 policy (seed 17) reads 40 inputs. The new policy (seed 7) adds one flag per LiDAR sector. A valid return at 6 m or farther is encoded as **(1, 1)** and an unobserved direction as **(1, 0)**. A near alarm is **(0, 1)**. The 40 varied layouts all test the same obstacle family.
 
-The flight integration checks passed for all 36 PX4 simulations. There were 9 timeouts and no recorded obstacle contacts. The prior actor timed out on the single-post and corridor routes in run 2 after reaching both goals in run 1. On the first recess route it did the reverse.
+**Why the three stalls cleared.** With an unconditional near-obstacle hold, both policies stopped on the same three layouts. A shared scan check now allows a short step away from the obstacle when three opposite sectors confirm clearance. Both policies then reached all 106 goals. The new policy finished those three cases in 14.2, 13.9 and 14.0 s.
+
+**What changes under partial loss.** In a 200-layout fixed-height test run in Torch and Isaac Lab, the previous and new pipelines reached 74/200 and 200/200 goals with up to six randomly removed returns per tick. APF reached 70/200 in Isaac Lab. With a persistent three-sector gap, the prior and new pipelines reached 138/200 and 197/200. APF reached 75/200. The [diagnostic results](research/Platform/README.md#missing-sector-tests) include all failures and training controls.
+
+Across both main Gazebo runs, 36/36 flights passed the ROS 2 and PX4 integration checks and 32/36 reached the goal. The 4 navigation timeouts are included. The [startup ledger](research/Platform/Fixtures/starts.json) lists the 3 pre-navigation interruptions across the main and supplementary flights, including their separate retries.
 
 Review the [first campaign](research/Platform/Fixtures/outcomes.csv), [second Gazebo run](research/Platform/Fixtures/replication.csv) and [evaluation conditions](research/Platform/README.md#what-the-tests-establish) together. These small repeat runs describe the same six layouts. They cannot establish field reliability.
 
@@ -41,16 +47,19 @@ Run-Qingyun-Steps.cmd -Plan
 
 | Goal | Command from the root | What opens or runs |
 | --- | --- | --- |
-| Review saved paths | `Run-Qingyun.cmd` | Local browser, all six paired scenes |
-| Query measurements | `Run-Qingyun.cmd -Mode Records` | Local SQLite index, private notes and links to paired replays |
+| Review saved paths | `Run-Qingyun.cmd` | Local browser, 106 Isaac layouts and six paired Gazebo routes |
+| Inspect partial LiDAR loss | `Run-Loss-Review.cmd` | Matched paths and a condition selector for all 4,200 fixed-height trials |
+| Compare the three former stalls | `Run-Transfer-Review.cmd` | Recorded paths from both simulators |
+| Query measurements | `Run-Qingyun.cmd -Mode Records` | Local SQLite index, private notes and links to all trajectories |
 | Present all three views | `Run-Complete-Demo.cmd` | Browser and Gazebo replays plus live Isaac Lab. Use `-Run qy01` for an audited local run. |
-| Choose a stage | `Run-Qingyun-Steps.cmd` | Ten numbered actions |
+| Choose a stage | `Run-Qingyun-Steps.cmd` | Twelve numbered actions |
 | Watch live policy decisions | `Run-Qingyun-Isaac.cmd` | Continuous APF and retrained PPO comparison on a configured NVIDIA host |
-| Replay Gazebo motion | `Run-Qingyun-Ubuntu.cmd` | Two desktop shortcuts and the recorded comparison in the managed Ubuntu guest |
-| Collect fresh evidence | `Run-Qingyun-Full.cmd -Run qy01` | CPU reference, Isaac Lab, finite display check, 18 new PX4 SITL flights and an audit |
+| Replay Gazebo motion | `Run-Qingyun-Ubuntu.cmd` | Three guest shortcuts for record checks, top-view playback and 3D inspection |
+| Collect fresh evidence | `Run-Qingyun-Full.cmd -Run qy01` | CPU reference, Isaac Lab, scan-loss checks, finite display check, 18 new PX4 SITL flights and an audit |
+| Include three additional rooms | `Run-Qingyun-Full.cmd -Run qy02 -WithRegression` | All of the above evaluation steps and nine extra closed-loop flights |
 | Reopen that result | `Run-Qingyun.cmd -Run qy01` | Checked local review for that run |
 
-A full campaign requires a configured host and simulation guest. After an interactive campaign the new comparison stays open alongside the simulator displays. Use `-NonInteractive -Headless` for unattended collection after license acceptance. Use a new ID each time. Training is optional and uses its own fresh ID. See the [detailed workflow](research/Platform/README.md#run-a-new-comparison).
+The normal and extended Full commands start separate studies. To add the nine flights to a completed run, use `Run-Qingyun.cmd -Mode Regression -Run qy01`. A full campaign requires a configured host and simulation guest. After an interactive campaign the new comparison stays open alongside the simulator displays. Use `-NonInteractive -Headless` for unattended collection after license acceptance. Use a new ID each time. Training is optional and uses its own fresh ID. See the [detailed workflow](research/Platform/README.md#run-a-new-comparison).
 
 ## Project map
 

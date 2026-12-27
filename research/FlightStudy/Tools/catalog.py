@@ -20,6 +20,10 @@ def platform_page(base):
     return base/"Review.html" if base.name=="Fixtures" else base/"review/Review.html"
 
 
+def transfer_page(base):
+    return base/"Transfer.html" if base.name=="Fixtures" else base/"transfer/Transfer.html"
+
+
 def platform_values(base):
     sys.path.insert(0,str(ROOT.parent/"Platform"))
     from render import load as checked_review
@@ -28,7 +32,17 @@ def platform_values(base):
     groups=[("Gazebo run 1",data["gazebo"]["cases"]),("Isaac Lab",data["isaac"]["cases"])]
     if "replication" in data:
         groups.append(("Gazebo run 2",data["replication"]["gazebo"]["cases"]))
+    supplement=transfer_page(base)
+    if supplement.is_file():
+        from render import extract
+        from regression import validate
+        extra=extract(supplement)
+        validate(extra,data)
+        # The extra Isaac records are already present in the original layout bank.
+        groups.append(("Gazebo regression",extra["gazebo"]))
     for name,items in groups:
+        regression=name=="Gazebo regression"
+        source=supplement if regression else page
         for row in items:
             series=name
             elapsed=row["nav_s"] if "nav_s" in row else row["steps"]/10
@@ -36,10 +50,10 @@ def platform_values(base):
             if "log_sha256" in row:
                 metric="Pass" if row["integration_pass"] else "Failed"
             original=row.get("log_sha256") or data["isaac"]["raw_sha256"]["episodes.json.gz"]
-            yield ("|".join((series,row["layout"],row["method"])),series,row.get("split","paired"),
+            yield ("|".join((series,row["layout"],row["method"])),series,row.get("split","regression" if regression else "paired"),
                    row["layout"],row["method"],row["outcome"],elapsed,row.get("exit_s"),
                    row.get("post_exit_s") if row["outcome"]=="success" else None,
-                   row["path_m"],row["min_clearance_m"],metric,page.relative_to(base).as_posix(),original)
+                   row["path_m"],row["min_clearance_m"],metric,source.relative_to(base).as_posix(),original)
 
 
 def values(base):
@@ -78,7 +92,9 @@ def load(base,memory=False):
         dest.mkdir(exist_ok=True)
         name=base.name
         if platform_page(base).is_file():
-            name="qingyun-"+name+"-"+hashlib.sha256(platform_page(base).read_bytes()).hexdigest()[:16]
+            digest=hashlib.sha256(platform_page(base).read_bytes())
+            if transfer_page(base).is_file():digest.update(transfer_page(base).read_bytes())
+            name="qingyun-"+name+"-"+digest.hexdigest()[:16]
         target=dest/(name+".sqlite3")
     db=sqlite3.connect(target,timeout=5)
     db.executescript(SCHEMA)
@@ -110,7 +126,12 @@ def verify(base):
         assert len(search(db,scope="Isaac Lab",split="standard"))==180
         assert len(search(db,scope="Isaac Lab",split="varied"))==120
         assert len(search(db,scope="Gazebo run 2")) in (0,18)
-        assert len(src)==len(search(db)) in (336,354)
+        n=9 if transfer_page(base).is_file() else 0
+        assert len(search(db,scope="Gazebo regression",split="regression"))==n
+        assert len(src)==len(search(db))==336+len(search(db,scope="Gazebo run 2"))+n
+        if n:
+            for key in ("91000","91005","91020"):
+                assert len(search(db,layout=key))==6
         return check_notes(db,src,"Gazebo run 1")
     rows=search(db,scope="Gazebo main")
     if (base/"Guidance/study.json").exists():assert len(search(db,scope="Gazebo detour",method="APF-VG"))==6
@@ -200,7 +221,7 @@ def view(base):
     tree.tag_configure("timeout",foreground="#76550b")
     detail=ttk.Label(area,font=("Segoe UI Semibold",10))
     detail.pack(fill="x")
-    ttk.Label(area,text=("Simulation seconds. Margin uses the 0.3394 m disk. Link shows the flight integration check. Replay is available for paired routes." if platform else "Times use simulation seconds. After exit requires both an exit and arrival. Margin uses the 0.20 m disk proxy.")).pack(anchor="w",pady=3)
+    ttk.Label(area,text=("Simulation seconds. Margin uses the 0.3394 m disk. Link shows the flight integration check. Replay selection opens the matching simulation and controller." if platform else "Times use simulation seconds. After exit requires both an exit and arrival. Margin uses the 0.20 m disk proxy.")).pack(anchor="w",pady=3)
     ttk.Label(area,text="Private review note    /    Saved locally, separate from the experiment",font=("Segoe UI Semibold",10)).pack(anchor="w",pady=(7,4))
     note=tk.Text(area,height=3,wrap="word",font=("Segoe UI",11),background="white",relief="solid",highlightthickness=0,borderwidth=1)
     note.pack(fill="x")
@@ -251,13 +272,11 @@ def view(base):
     def replay():
         if not active:return
         if platform:
-            if active[2]!="paired":
-                messagebox.showinfo("Episode summary","Only the six paired layouts include paths. The standard and varied groups have summary rows.")
-                return
             from urllib.parse import urlencode
-            kind={"Gazebo run 1":"gazebo","Gazebo run 2":"repeat","Isaac Lab":"isaac"}[active[1]]
+            kind={"Gazebo run 1":"gazebo","Gazebo run 2":"repeat","Isaac Lab":"isaac","Gazebo regression":"regression"}[active[1]]
             fragment=urlencode({"track":kind,"layout":active[3],"method":active[4]})
-            webbrowser.open(platform_page(base).as_uri()+"#"+fragment)
+            page=transfer_page(base) if kind=="regression" else platform_page(base)
+            webbrowser.open(page.as_uri()+"#"+fragment)
             return
         ids=[x["id"] for x in json.loads((base/"study.json").read_bytes())["layouts"]]
         if active[1]=="Isaac holdout":

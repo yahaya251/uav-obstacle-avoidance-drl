@@ -1,0 +1,83 @@
+[
+  {
+    "attempt": "qrob01/retrained/open-50000+PPO",
+    "retry": "startup-20261228-022525-97a3a/open-50000+PPO",
+    "retry_ulog": "bacde5d6f4e1a72cc31fbb3f1dd32399bb51a673b2541895d6da7b370f1d03ec",
+    "decisions": 0,
+    "session_sha256": "b782a4986b8ac04ffbb0eb4adbe26459755460e1c5148629da45b27118adadfe",
+    "trace_sha256": "e81bbd7f5ab72246220ab28132d758a0b062be2f156f47ee0d8f176607ff9c60",
+    "cause": "battery telemetry",
+    "abort_ulog": "73866f6dbf4c94ffdb9f95c26d45d52ea613bca95ac6851ff0210caadc0790e7",
+    "landed_disarmed": true,
+    "age_s": 2.5280000000000022,
+    "gap_s": 6.119999999999997,
+    "voltage_v": [
+      24.299968719482422,
+      24.30000114440918
+    ],
+    "unhealthy_frames": 2,
+    "warning": [
+      0.0,
+      0.0
+    ],
+    "faults": [
+      0.0,
+      0.0
+    ],
+    "failsafe_frames": 0
+  },
+  {
+    "attempt": "qrob02-prior/baseline/u_trap-50004+APF",
+    "retry": "startup-20261228-031824-85436/u_trap-50004+APF",
+    "retry_ulog": "c0d19842582ec74dad89bb1ecc488e420a3d110f6f4c7c52fbeaa95b508d4b6b",
+    "decisions": 0,
+    "session_sha256": "45e76984d55a721a8fc1dbbac7b844c7d6bf7f9afb378caecbe26e97646a7e20",
+    "trace_sha256": "d5ffd2b534b7569993456a84f358fd4e45beaa3f28baebbb320240ee36a94a25",
+    "cause": "battery telemetry",
+    "abort_ulog": "1b7560f8e04212b4a6a20779c30c18ddac10c3c652c57b3dca3597c3d139f8fa",
+    "landed_disarmed": true,
+    "age_s": 2.5,
+    "gap_s": 6.556000000000001,
+    "voltage_v": [
+      24.30000114440918,
+      24.30000114440918
+    ],
+    "unhealthy_frames": 3,
+    "warning": [
+      0.0,
+      0.0
+    ],
+    "faults": [
+      0.0,
+      0.0
+    ],
+    "failsafe_frames": 0
+  },
+  {
+    "attempt": "qrob02/regression/u_stress-91020+PPO",
+    "retry": "startup-20261228-042732-e07d0/u_stress-91020+PPO",
+    "retry_ulog": "4a0235ffd8de2cd5fbee6afdba81f18f6b98ab747c6b8a46f7d1431ff61d24cc",
+    "decisions": 0,
+    "session_sha256": "d956740fd2b77f4944ec94e1b104547d2612d0fcc568d69b236fa22e01d6aafc",
+    "trace_sha256": "af9e70cc8218d09bcf81772a3836224e3d74accc36bc27c1dbcc386f65d46469",
+    "cause": "battery telemetry",
+    "abort_ulog": "d1f153032573c444fca7f5163a23d91520af1389ad2ee71400826ff720bf9d94",
+    "landed_disarmed": true,
+    "age_s": 2.5,
+    "gap_s": 6.087999999999997,
+    "voltage_v": [
+      24.299983978271484,
+      24.30000114440918
+    ],
+    "unhealthy_frames": 2,
+    "warning": [
+      0.0,
+      0.0
+    ],
+    "faults": [
+      0.0,
+      0.0
+    ],
+    "failsafe_frames": 0
+  }
+]

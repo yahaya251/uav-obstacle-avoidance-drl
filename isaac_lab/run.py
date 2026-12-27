@@ -106,10 +106,16 @@ def direct_action(policy_obs):
 
 
 def observations_valid(policy_obs, num_envs):
-    if policy_obs.shape != (num_envs, 40):
-        raise RuntimeError("The policy must receive one 40-value observation per environment.")
-    scan, goal_and_velocity = policy_obs[:, :36], policy_obs[:, 36:]
-    return ((scan >= -1e-6) & (scan <= 1 + 1e-6)).all() & (goal_and_velocity.abs() <= 1 + 1e-6).all()
+    from uav_isaac import PLATFORM
+    if policy_obs.shape != (num_envs, PLATFORM.OBS_WIDTH if PLATFORM else 40):
+        raise RuntimeError("Wrong observation width or batch size.")
+    scan, goal_and_velocity = policy_obs[:, :36], policy_obs[:, 36:40]
+    coverage = True
+    if PLATFORM:
+        flags = policy_obs[:, 40:]
+        coverage = (((flags == 1) | ((flags == 0) & (scan == 1))).all()
+                    & (flags == 1).any(dim=1).all())
+    return coverage & ((scan >= -1e-6) & (scan <= 1 + 1e-6)).all() & (goal_and_velocity.abs() <= 1 + 1e-6).all()
 
 
 def rollout(env, layouts, action, *, seed, max_steps, name, verify_reset=False):

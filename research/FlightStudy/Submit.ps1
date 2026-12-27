@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Study,
       [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Batch,
       [Parameter(Mandatory)][string]$Cases,[switch]$Watch,[switch]$Approach,[switch]$VirtualGoal,
-      [switch]$StartupRetry,[switch]$Platform)
+      [switch]$StartupRetry,[switch]$Platform,[switch]$Regression)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=(Get-Item $PSScriptRoot).Parent.Parent.FullName
@@ -10,6 +10,7 @@ $root=(Get-Item $PSScriptRoot).Parent.Parent.FullName
 $hostPython=Get-FlightPython
 $studyDir=Join-Path $PSScriptRoot "Runs\$Study"
 $output=Join-Path $studyDir $Batch
+if($Regression -and (!$Platform -or $Approach -or $VirtualGoal)){throw 'Regression requires the platform profile alone.'}
 if($Approach -and $VirtualGoal){throw 'Choose one supplementary profile.'}
 if($VirtualGoal){
     $parent=Join-Path $studyDir 'Guidance'
@@ -62,6 +63,12 @@ if($Approach){
     $files+=@($filter,$modified)
     Write-Host 'Additional approach-speed study. Outputs are kept separate.'
 }
+if($Regression){
+    & $hostPython -B -I (Join-Path $platformDir 'regression_geometry.py') $output $Cases
+    if($LASTEXITCODE){throw 'Regression geometry mismatch.'}
+    $files=@($files|Where-Object {[IO.Path]::GetFileName($_) -notin 'layouts.json','frozen.py'})
+    $files+=@((Join-Path $output 'frozen.py'),(Join-Path $output 'layouts.json'))
+}
 $stamp=Get-Date -Format 'MMddHHmmss'
 $key=[guid]::NewGuid().ToString('N').Substring(0,5)
 $dest="uav-nav-runtime/fst/$stamp-$key"
@@ -108,7 +115,7 @@ if ($rc) {
                @($retryList | Where-Object {$_ -cnotin $casesList}).Count){throw 'Unexpected startup retry.'}
             $retryName="startup-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid().ToString('N').Substring(0,5))"
             Write-Host "Navigation did not start. Keeping $output and starting $job once in $retryName."
-            & $PSCommandPath -Study $Study -Batch $retryName -Cases $job -Watch:$Watch -Approach:$Approach -VirtualGoal:$VirtualGoal -Platform:$Platform -StartupRetry
+            & $PSCommandPath -Study $Study -Batch $retryName -Cases $job -Watch:$Watch -Approach:$Approach -VirtualGoal:$VirtualGoal -Platform:$Platform -Regression:$Regression -StartupRetry
         }
     }
 }

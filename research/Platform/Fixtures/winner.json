@@ -1,45 +1,46 @@
 {
-  "seed": 17,
-  "model_sha256": "f2d37fe51ab5fd20fbc5ad3a00f076f3fbdbdfc6763c4bb32e374105b0db0604",
-  "actor_sha256": "88b98a2cb65f8a1e7f2ca65a3a9bb6c3eb761b635b92a7e8c8a8edfb302de749",
+  "seed": 7,
+  "model_sha256": "752137e660deb8b07bc92d9daf974c8fdfa0f3ce80ba02116de5cc8858e5b031",
+  "actor_sha256": "95a11f5ae730d3d2c5653d17af91e4876a822dbac33fb16bbd1e418e38fc5fdf",
   "scores": [
+    {
+      "seed": 7,
+      "standard": 20,
+      "varied": 40,
+      "successes": 60,
+      "u_arrivals": 44,
+      "steps": 7958,
+      "digest": "ace29b4d3793aac55ddf9174d0fef82a816799fafcb3a8400216bde271ca94fa",
+      "elapsed_s": 166.68526460000066,
+      "ppo_s": 87.7289767000002
+    },
     {
       "seed": 17,
       "standard": 20,
-      "varied": 38,
-      "successes": 58,
-      "u_arrivals": 42,
-      "steps": 8268,
-      "digest": "64ffe6bfa74ae2a29b4175aa01e53227948e7b3fe4844decd37dfaf23ab91fcd",
-      "elapsed_s": 108.97176649999983,
-      "ppo_s": 64.75462080000034
-    },
-    {
-      "seed": 7,
-      "standard": 19,
-      "varied": 38,
-      "successes": 57,
-      "u_arrivals": 42,
-      "steps": 8369,
-      "digest": "a9f7513237c1a6d273a82666149622a1b873065a33bbd35e8e9e678859c6a20a",
-      "elapsed_s": 107.76142620000064,
-      "ppo_s": 62.16132000000016
+      "varied": 40,
+      "successes": 60,
+      "u_arrivals": 44,
+      "steps": 8071,
+      "digest": "9c4b13dfafdc6f6261eb0b49768fafee970582aa4e90bc79e95e5e0e303a4864",
+      "elapsed_s": 176.10555249999743,
+      "ppo_s": 90.6853814999995
     },
     {
       "seed": 27,
-      "standard": 20,
-      "varied": 37,
-      "successes": 57,
-      "u_arrivals": 41,
-      "steps": 8450,
-      "digest": "65759242c90441c48c34247b8aa5a5c47d0a6ee7947874d99ce445d70ac7ae5f",
-      "elapsed_s": 108.85613169999942,
-      "ppo_s": 66.21221779999996
+      "standard": 19,
+      "varied": 40,
+      "successes": 59,
+      "u_arrivals": 44,
+      "steps": 8303,
+      "digest": "8974fda772f25f243f6e37b906e778451d9c6c4a19d6e334371d177020903d47",
+      "elapsed_s": 168.79328920000262,
+      "ppo_s": 89.84072839999862
     }
   ],
-  "trainer_adapter_sha256": "78b7c9c5f3eeceedee304c1758559634745dd8bc36cde15cfdb9a5c3b76801f4",
+  "trainer_adapter_sha256": "b02fe23791509474ae006ce63be584072e8959ee507d1a580592ebbb54e508c3",
   "protocol_sha256": "823c65c4396ba01fd5e5b466809cc128e2e09f526153c192dc7b0b64256f2441",
   "selection": "Validation only. Max arrivals, max U arrivals, min steps, min seed",
+  "input_width": 76,
   "platform_sha256": "d6ebc46ef5dcfe52aba7ea03f25bc06a1037c4c40ecb5953e99a0a208e81dbc8",
-  "export_max_absolute_error": 3.5208109450124425e-07
+  "export_max_absolute_error": 2.8756956990672045e-07
 }

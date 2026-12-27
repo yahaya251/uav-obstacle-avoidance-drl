@@ -1,0 +1,27 @@
+{
+  "schema": "partial-loss/1",
+  "scope": "Torch geometry diagnostics only",
+  "rows": 2800,
+  "sha256": "9cc9b635e908500d5e4d95364c0a20764d57af5d07d47e35aaf9e1f8d90fdab9",
+  "rng_seed": 38205,
+  "platform_sha256": "d6ebc46ef5dcfe52aba7ea03f25bc06a1037c4c40ecb5953e99a0a208e81dbc8",
+  "script": "1cb663539044aa8ce542165ac6d309ebd4c795a9a458b8e2ec533c597b74bca6",
+  "device": "cuda:0",
+  "layout_banks": [
+    94000,
+    95000
+  ],
+  "conditions": [
+    "original",
+    "loss1",
+    "loss3",
+    "loss6",
+    "stuck3",
+    "false1",
+    "false3"
+  ],
+  "actors": {
+    "PPO-frozen": "88b98a2cb65f8a1e7f2ca65a3a9bb6c3eb761b635b92a7e8c8a8edfb302de749",
+    "PPO": "95a11f5ae730d3d2c5653d17af91e4876a822dbac33fb16bbd1e418e38fc5fdf"
+  }
+}

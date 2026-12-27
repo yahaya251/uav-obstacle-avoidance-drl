@@ -1,0 +1,185 @@
+{
+  "scope": "Torch kernel, stuck3 replay only",
+  "source": "9cc9b635e908500d5e4d95364c0a20764d57af5d07d47e35aaf9e1f8d90fdab9",
+  "diagnostic": "155458c14f35687969e9c2205b07a923624546b18cecae181aff64d9b1eb8d92",
+  "matched": 200,
+  "timeouts": [
+    {
+      "layout": "staggered-94087",
+      "hidden": [
+        35,
+        0,
+        1
+      ],
+      "holds": 209,
+      "causes": {
+        "unseen_cone": 209
+      },
+      "first": {
+        "tick": 32,
+        "reasons": [
+          "unseen_cone"
+        ],
+        "sector": 34,
+        "cone": [
+          15,
+          16,
+          17
+        ],
+        "observed": [],
+        "nearest_m": 0.644243,
+        "raw_m_s": [
+          0.66742,
+          0.76359
+        ],
+        "position_m": [
+          -2.01165,
+          1.10278
+        ]
+      },
+      "last": {
+        "tick": 240,
+        "reasons": [
+          "unseen_cone"
+        ],
+        "sector": 34,
+        "cone": [
+          15,
+          16,
+          17
+        ],
+        "observed": [],
+        "nearest_m": 0.644243,
+        "raw_m_s": [
+          0.57047,
+          0.67723
+        ],
+        "position_m": [
+          -2.01165,
+          1.10278
+        ]
+      },
+      "consecutive_to_horizon": true
+    },
+    {
+      "layout": "u_stress-95003",
+      "hidden": [
+        35,
+        0,
+        1
+      ],
+      "holds": 183,
+      "causes": {
+        "unseen_cone": 183
+      },
+      "first": {
+        "tick": 58,
+        "reasons": [
+          "unseen_cone"
+        ],
+        "sector": 30,
+        "cone": [
+          11,
+          12,
+          13
+        ],
+        "observed": [
+          11,
+          12
+        ],
+        "nearest_m": 0.681563,
+        "raw_m_s": [
+          0.70019,
+          0.45786
+        ],
+        "position_m": [
+          -3.00689,
+          1.94978
+        ]
+      },
+      "last": {
+        "tick": 240,
+        "reasons": [
+          "unseen_cone"
+        ],
+        "sector": 30,
+        "cone": [
+          11,
+          12,
+          13
+        ],
+        "observed": [
+          11,
+          12
+        ],
+        "nearest_m": 0.681563,
+        "raw_m_s": [
+          -0.12701,
+          0.66936
+        ],
+        "position_m": [
+          -3.00689,
+          1.94978
+        ]
+      },
+      "consecutive_to_horizon": true
+    },
+    {
+      "layout": "u_stress-95031",
+      "hidden": [
+        1,
+        2,
+        3
+      ],
+      "holds": 193,
+      "causes": {
+        "unseen_cone": 193
+      },
+      "first": {
+        "tick": 48,
+        "reasons": [
+          "unseen_cone"
+        ],
+        "sector": 0,
+        "cone": [
+          17,
+          18,
+          19
+        ],
+        "observed": [],
+        "nearest_m": 0.668319,
+        "raw_m_s": [
+          0.7682,
+          0.58233
+        ],
+        "position_m": [
+          -3.17107,
+          0.3096
+        ]
+      },
+      "last": {
+        "tick": 240,
+        "reasons": [
+          "unseen_cone"
+        ],
+        "sector": 0,
+        "cone": [
+          17,
+          18,
+          19
+        ],
+        "observed": [],
+        "nearest_m": 0.668319,
+        "raw_m_s": [
+          0.08737,
+          0.97359
+        ],
+        "position_m": [
+          -3.17107,
+          0.3096
+        ]
+      },
+      "consecutive_to_horizon": true
+    }
+  ]
+}

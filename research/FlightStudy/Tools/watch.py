@@ -8,7 +8,13 @@ if not batch.is_relative_to(SOURCE.parent/"Runs"):raise ValueError("Unexpected o
 session=(batch/"guest-id.txt").read_text().strip()
 if not re.fullmatch("uav-nav-runtime/fst/[a-f0-9-]+",session):raise ValueError("Wrong guest ID")
 state={"started":int(time.time()*1000),"samples":[],"finished":False}
-bank=json.loads((root/"CrossSim/Policy/layouts.json").read_bytes())
+if (batch/"layouts.json").exists():
+    sys.path.insert(0,str(root/"Platform"))
+    from regression_geometry import bank as registered_rooms
+    bank=registered_rooms()
+    if bank!=json.loads((batch/"layouts.json").read_bytes()):raise ValueError("Unexpected regression geometry")
+else:
+    bank=json.loads((root/"CrossSim/Policy/layouts.json").read_bytes())
 dest=batch/"live.html"
 def save():
     state["stamp"]=int(time.time()*1000)

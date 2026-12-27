@@ -47,7 +47,7 @@ steps=[]
 import frozen
 from controller import Tracker
 if PLATFORM:
-    from platform_model import LIMIT
+    from platform_model import LIMIT,coverage
     from sensor_link import PlatformTracker,Sensor
     Tracker=PlatformTracker
 else:
@@ -62,7 +62,7 @@ if method not in ("APF","PPO","PPO-v1"): raise ValueError("Invalid simulator cas
 # before making any request, then start every flight with a clean tracker.
 preflight_start=time.monotonic()
 for warm in range(3):
-    obs=([1.]*36+[.4,0.,0.,0.] if PLATFORM else frozen.observation(world,world["start"],(0.,0.)))
+    obs=([1.]*36+[.4,0.,0.,0.]+[1.]*36 if PLATFORM else frozen.observation(world,world["start"],(0.,0.)))
     Tracker().step(method,obs,world["start"],.1)
 print("Policy self-test before preflight",method,round(time.monotonic()-preflight_start,4),"wall seconds",flush=True)
 tracker=Tracker()
@@ -256,7 +256,7 @@ try:
                 est=(world["start"][0]+e.y-origin[1],world["start"][1]+e.x-origin[0])
                 if PLATFORM:
                     sectors,exposure=lidar.read(t,decision)
-                    obs=sectors+[0.,0.,e.vy,e.vx]
+                    obs=sectors+[0.,0.,e.vy,e.vx]+coverage(exposure["missing"])
                 else:
                     obs=frozen.observation(world,xy,(e.vy,e.vx))
                 obs[36:38]=[(target-pos)/12. for target,pos in zip(world["goal"],est)]

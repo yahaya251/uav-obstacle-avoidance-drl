@@ -1,4 +1,4 @@
-"""Six-case Isaac Lab exhibition using a portable policy or a new local export."""
+"""Paired Isaac Lab exhibition using a portable policy or a new local export."""
 import argparse
 from hashlib import sha256
 import json
@@ -19,9 +19,27 @@ SCHEDULE = tuple((BANK[key]["layout_seed"], BANK[key]["family"]) for key in ORDE
 SLOTS = pairs.PAIRS[:len(ORDER)]
 
 
+def include_regressions():
+    """Add the three pre-identified failures only to the Qingyun display."""
+    from escape_protocol import stress_layout
+    global ORDER, BANK, SCHEDULE, SLOTS
+    extra = [stress_layout(i) for i in (91000, 91005, 91020)]
+    BANK = {**BANK, **{r["id"]:json.loads(json.dumps(r)) for r in extra}}
+    ORDER = ORDER[:6] + tuple(r["id"] for r in extra)
+    SCHEDULE = tuple((BANK[key]["layout_seed"], BANK[key]["family"]) for key in ORDER)
+    # Square 6x6 grid, using nine adjacent pairs. Spare rows stay still and hidden.
+    SLOTS = tuple((base+6+i, base+i) for base in (0,12,24) for i in range(3))
+
+
 def setup(factory):
-    # Preserve the 4x4 camera grid. The two spare pairs receive no actions.
-    layouts = pairs.ordered_layouts(factory, SCHEDULE + SCHEDULE[:2])
+    if len(SLOTS) == 9:
+        rows = [BANK[ORDER[0]]] * 36
+        for name, slots in zip(ORDER, SLOTS, strict=True):
+            for i in slots:
+                rows[i] = BANK[name]
+        layouts = tuple(rows)
+    else:
+        layouts = pairs.ordered_layouts(factory, SCHEDULE + SCHEDULE[:2])
     for name, slots in zip(ORDER, SLOTS, strict=True):
         for slot in slots:
             if json.loads(json.dumps(layouts[slot])) != BANK[name]:
@@ -72,14 +90,17 @@ def main():
     if args.qingyun:
         from uav_isaac import use_qingyun
         platform = use_qingyun()
+        include_regressions()
     winner, checkpoint = selected_actor(args.study.resolve())
+    if args.qingyun and winner.get("input_width") != platform.OBS_WIDTH:
+        raise ValueError("Expected the current coverage-aware checkpoint")
     if args.audit:
         capture = json.loads((args.audit / "manifest.json").read_bytes())
         if capture.get("platform_sha256") != (platform.SPEC_HASH if args.qingyun else None):
             raise ValueError("Incorrect display profile")
         if args.qingyun and capture.get("sensor_sha256") != sha256((platform.ROOT / "mid360_torch.py").read_bytes()).hexdigest():
             raise ValueError("Changed sensor")
-        print(json.dumps(audit(args.audit, checkpoint, winner, args.minimum), indent=2))
+        print(json.dumps(audit(args.audit, checkpoint, winner, max(args.minimum, len(SLOTS))), indent=2))
     else:
         import paired_demo
         launch = ["--output", str(args.output), "--device", args.device, "--checkpoint", str(checkpoint)]

@@ -10,31 +10,46 @@ The prototype uses one simulated multirotor at a fixed reference height. At infe
 
 ## Current experiment on the Qingyun-2
 
-Open [the offline replay](../research/Platform/Fixtures/Review.html) from a local checkout. Select all three controllers. The prior actor is the previously selected network, with weights held fixed. Its input now comes from the new sensor model. The retrained actor learned the same 40-input interface using the updated footprint and sensor. APF uses the same observed distances and footprint. All three face the same 24 s deadline.
+Open [the offline replay](../research/Platform/Fixtures/Review.html) from a local checkout. Select all three controllers. The current experiment uses the previous Qingyun-2 network from v0.4.0 as its 40-input control, a newly trained 76-input policy, and an artificial potential field (APF). All three use the same nominal sensing geometry, simulated body radius, 0.35 m goal radius and 24 s navigation budget.
 
 ### What changes at each decision
 
-Consider the single-post route. A tilted synthetic Mid-360 frame gives a set of three-dimensional points relative to the aircraft. The controller keeps an altitude band, finds the nearest horizontal distance in each of 36 directions, and adds four numbers for goal displacement and horizontal velocity. It must infer a detour from this snapshot. When a post blocks the direct route, the policy can start a turn before APF's repulsion is large. Once the path clears, the goal offset favors turning back.
+Imagine two adjacent directions. The first receives a return from a wall 8 m away. In the second, none of the points falls in the height band. Clipping both distances to 6 m produces two ones after normalization. The new actor gets an extra 1 for the wall and 0 for the unknown direction. It cannot infer that the empty direction is clear. It also cannot tell an 8 m wall from a 10 m wall after clipping.
 
-A point in the near blind region triggers a hold. Empty directions remain distinct in the log, but the network sees the same 6 m encoding for unknown and distant sectors. This is a limitation of the current actor. Adding a validity bit per sector would change the input and require retraining and a new comparison.
+At 10 Hz the input consists of 36 distances, the relative east and north goal components divided by 12 m, the two horizontal velocity components, and 36 return flags. The actor proposes a velocity using two 128-unit hidden layers. The simulator limits speed and acceleration and checks near obstacles. A close hit can trigger a short outward correction only when there are sufficiently distant returns covering three opposite sectors. A hard stop, blind alarm or unobserved escape direction prevents this correction. The guest also limits closing motion and position lead before passing references through ROS 2 to PX4 SITL.
 
-The Isaac Lab experiment uses fixed-height motion and samples an aligned exposure at every policy tick. Gazebo integrates a rigid body, uses its orientation for ray intersections, and receives position and velocity estimates from the autopilot. Both methods in each Gazebo comparison use the same approach limiter. Changing the simulator changes several factors at once, including the clock, tilt and tracking response.
+On the [first single-post flight at 4.204 s](../research/Platform/Fixtures/Review.html#track=gazebo&layout=single_obstacle-50001&method=PPO&time=4.204&sector=13), both east and 130° have range 1. Their flags are 1 and 0. The page lets you flip one of 23 flags while keeping the other 75 inputs fixed. For 130°, the new network's request changes by 0.02533 on the 1 m/s scale. The prior network's request is unchanged. This test measures response to one input in one state. The flight tests measure progress to the goal over many decisions.
 
-### What the training and flights show
+### How to read the training comparison
 
-The controller learns from a teacher on training-only geometry, then receives corrective labels along learner trajectories. Supervised updates continue during PPO. Selection uses validation goals before any test counts are read. The winning seed was 17. See [training and evaluation](../research/Platform/README.md#how-the-controller-learns) for the split IDs, label counts, actor shape, filter and selection rule.
+The teacher can see the training scene. Its 300 routes produce 49,461 weighted examples. The policy learns from these actions, receives four rounds of correction on learner states, then trains with PPO and short supervised updates between rollouts. Some supervised inputs lose readings or gain false capped returns. Labels are retained. The online PPO rollouts use normal sensor observations. Seed 7 won on steps after tying seed 17 at 60/60 validation arrivals. A third seed reached 59/60.
 
-| Test | APF | Prior PPO | Retrained PPO |
+**Which change fixed the timeouts?** With the old hold rule both actors stopped at the initial position on 91000, 91005 and 91020. With the shared outward correction both reached 106/106 in Isaac Lab. The selected actor arrived on those three layouts in 14.2, 13.9 and 14.0 s. On the 40 varied layouts it needed 12.430 s after crossing the exit plane, on average, compared with 12.685 s for the previous actor.
+
+**Does the flag matter?** On the same 13,010 states, changing only the 36 flags to ones altered 12,632 requested velocities by more than 0.00001 m/s. This shows sensitivity. On a different 200-layout panel with a persistent missing sector block, the selected pipeline reached 197 goals and the previous one reached 138. The change includes training and sensing. The [five-way training comparison](../research/Platform/README.md#component-study) investigates these contributions separately.
+
+To isolate the effect at inference, a follow-up kept the selected weights fixed. At every step it gave the network 36 ones. The guard still saw the actual perturbed scan. The resulting actions determined the next state. In this [paired Torch test](../research/Platform/Fixtures/actor_input.json), arrivals fell from 200 to 159 when up to six returns were dropped per tick, and from 197 to 163 with a fixed three-sector gap. Without injected loss both reached 200. The comparison reuses the same 200 layouts.
+
+The [per-layout comparison](../research/Platform/Fixtures/loss_pairs.csv) matters because the tests include 120 recesses and only 80 other layouts. In the fixed-gap condition, the previous and new policies reached 68 and 79 of those 80 other goals respectively. The remaining failure was in a staggered scene. These proportions describe this specific mix of simulated layouts.
+
+### Why the new policy still waits in some cases
+
+Open [the recorded loss panel](../research/Platform/Fixtures/Loss.html#layout=94087&condition=stuck3&method=PPO&time=3.1). On layout 94087 the range is already 0.644 m when the revised aircraft stops. The three hidden sectors are centred at 350°, 0° and 10°. Retreat would require returns from 150°, 160° and 170°. None of those directions has a usable return in this position, even before the imposed mask. The actor requests motion, but the guard holds. A valid input flag describes a received point. It cannot certify that an entire direction is safe. This is one of three failures under sustained loss.
+
+The original 91000, 91005 and 91020 starts use the ordinary scan. [View the two simulators together](../research/Platform/Fixtures/Transfer.html) and compare their exit times and individual trajectories. The fixed-height test updates position from limited velocity. The Gazebo controller streams estimated-state references to PX4 and reads the next simulated cloud. Scoring uses the realised motion in each simulator.
+
+### What the flights show
+
+| Simulation and layout set | APF | Previous PPO (40 inputs) | Retrained PPO (76 inputs) |
 | --- | ---: | ---: | ---: |
-| Isaac Lab, paired | 4/6 | 5/6 | 6/6 |
-| Isaac Lab, standard | 43/60 | 50/60 | 60/60 |
-| Isaac Lab, varied | 0/40 | 32/40 | 37/40 |
-| Gazebo, run 1 | 4/6 | 4/6 | 6/6 |
-| Gazebo, run 2 | 4/6 | 3/6 | 6/6 |
+| Isaac Lab, shared layouts | 4/6 | 6/6 | 6/6 |
+| Isaac Lab, standard layouts | 43/60 | 60/60 | 60/60 |
+| Isaac Lab, varied layouts | 0/40 | 40/40 | 40/40 |
+| Gazebo and PX4, run 1 | 4/6 | 6/6 | 6/6 |
+| Gazebo and PX4, run 2 | 4/6 | 6/6 | 6/6 |
+| Gazebo and PX4, additional three starts | 0/3 | 3/3 | 3/3 |
 
-The flight integration checks passed for all 36 PX4 simulations. There were 9 timeouts and no recorded obstacle contacts. The prior actor timed out on the single-post and corridor routes in run 2 after reaching both goals in run 1. On the first recess route it did the reverse.
-
-The large fixed-height test and small flight study should be reported separately. A six-route replicate measures sensitivity on the same layouts. It does not add six independent obstacle designs. A return inside the target radius during the navigation window counts as an arrival. A successful command trace, recovery or exit from a recess alone does not.
+A fresh Gazebo run uses real-time messages between simulated components. The viewer replays their saved paths. Inspect the same scene in two runs and compare the earliest turn, minimum clearance, and outcome. The estimate drives the controller. Ground truth determines the score. Two repeats on six layouts do not establish vehicle reliability outside simulation. See [the full procedure and results](../research/Platform/README.md).
 
 ## Historical X500 experiments
 
@@ -184,7 +199,7 @@ python research/ScanStudy/planar.py --out runs/scan-01 --check
 
 Open `runs/scan-01/Paths.html`. On the single-pillar layout, shift the range indices by one sector while leaving the goal and velocity unchanged. The learned policy now times out. Undo the known 10° shift and the ideal trajectory returns. This synthetic check motivates verifying the sensor frame before interpreting field recordings. It cannot calibrate the sensor.
 
-A possible onboard implementation would assemble 40 inputs, run the actor and pass bounded references to the flight controller. First review synchronized scans and odometry with the platform team. Check field of view, time alignment, mounting orientation, blind sectors and the height of obstacles at the scan plane. The [offline recording review](../research/ScanStudy/README.md) can reject unusable pairs. Ground-vehicle samples remain a proxy. Physical flight and dynamic-obstacle performance remain unverified.
+An offline reconstruction for the historical actor would assemble 40 inputs, run the actor and pass bounded references to the flight controller. First review synchronized scans and odometry with the platform team. Check field of view, time alignment, mounting orientation, blind sectors and the height of obstacles at the scan plane. The [offline recording review](../research/ScanStudy/README.md) can reject unusable pairs. Ground-vehicle samples remain a proxy. Physical flight and dynamic-obstacle performance remain unverified.
 
 ## Where to look in the code
 

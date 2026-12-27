@@ -44,6 +44,168 @@ class PlatformTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Isaac records differ"):
             verify_pair(record, altered, HERE / "Fixtures")
 
+    def test_exit_clock_and_display_rounding(self):
+        from render import extract
+        from study import verify_exit
+        d = extract(HERE / "Fixtures/Review.html")["isaac"]
+        rows = [x for x in d["cases"] if x["split"] != "paired"]
+        i = next(i for i, r in enumerate(rows) if r["layout"] == "u_stress-91000" and r["method"] == "PPO")
+        layout = next(v for v in d["other_layouts"] if v["id"] == rows[i]["layout"])
+        row = rows[i].copy()
+        points = np.array(d["paths_mm"][i]) * .001
+        verify_exit(row, layout, points, .00072)
+        with self.assertRaisesRegex(ValueError, "Wrong time after"):
+            verify_exit(dict(row, post_exit_s=0.), layout, points, .00072)
+        with self.assertRaisesRegex(ValueError, "Exit and path disagree"):
+            verify_exit(dict(row, exit_s=None, post_exit_s=None), layout, points, .00072)
+        with self.assertRaisesRegex(ValueError, "Unsuccessful"):
+            verify_exit(dict(row, outcome="timeout"), layout, points, .00072)
+
+    def test_fault_matrix_rejects_duplicate_and_overcount(self):
+        from check_diagnostics import EXPOSURES, fault_matrix
+        rows = [dict(method="PPO", condition=k, layout_seed=1, layout="case-1", changed_flags=0,
+                     outcome="success", steps=100) for k in EXPOSURES]
+        self.assertEqual(fault_matrix(rows, ["PPO"], [1])["PPO"]["original"]["success"], 1)
+        with self.assertRaisesRegex(ValueError, "matrix"):
+            fault_matrix(rows + rows[:1], ["PPO"], [1])
+        with self.assertRaisesRegex(ValueError, "Edit count"):
+            fault_matrix([dict(r, changed_flags=700) for r in rows], ["PPO"], [1])
+
+    def test_regression_layout_pack(self):
+        import hashlib
+        import json
+        from regression_geometry import bank, prepare, payload, EXPECTED, ORIGINAL
+        from tempfile import TemporaryDirectory
+        fixed = payload()
+        self.assertEqual(sorted(bank()), ["u_stress-91000", "u_stress-91005", "u_stress-91020"])
+        self.assertEqual(hashlib.sha256(fixed["layouts.json"]).hexdigest(), EXPECTED)
+        self.assertEqual(fixed["frozen.py"].replace(EXPECTED.encode(), ORIGINAL.encode()),
+                         Path(frozen.__file__).read_bytes())
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            for cases in ("u_stress-91005+PPO-v1", "u_stress-91006+PPO", "u_stress-91000+APF,u_stress-91000+APF"):
+                with self.assertRaises(ValueError):
+                    prepare(root, cases)
+            prepare(root, "u_stress-91000+APF,u_stress-91020+PPO")
+            self.assertEqual(json.loads((root/"layouts.json").read_bytes()), bank())
+            with self.assertRaises(FileExistsError):
+                prepare(root, "u_stress-91000+APF")
+
+    def test_decimated_scans_keep_timing_and_distinct_support(self):
+        from study import check_display_scans
+        a = [0.02, -1, 600, *([330]*34)]
+        b = [0.32, 600, -1, *([100]*34)]
+        c = [0.42, 500, -1, *([101]*34)]
+        row = dict(trace=[[.02, 0., 0., 1.]], scans_cm=[a, b, c], nav_s=.46,
+                   decision_count=5, missing_sectors=3, capped_returns=2)
+        check_display_scans(row)
+        for change in (dict(scans_cm=[a, b]), dict(scans_cm=[a, c, b]),
+                       dict(scans_cm=[a, [.32, *([-1]*36)], c]), dict(nav_s=.40),
+                       dict(scans_cm=[a, b, [.42, 600, *c[2:]]]), dict(missing_sectors=2),
+                       dict(missing_sectors=74), dict(missing_sectors=73, capped_returns=5)):
+            with self.assertRaises(ValueError):
+                check_display_scans(dict(row, **change))
+
+    def test_layout_overlap_and_matching_outcomes(self):
+        from loss_pairs import paired, unique_designs, METHODS
+        one = dict(layout_seed=1, start=[0, 0], goal=[1, 1], obstacles=[])
+        two = dict(one, layout_seed=2, goal=[1, 2])
+        unique_designs([two], [one])
+        for duplicate in (dict(one, layout_seed=3), dict(two, layout_seed=1)):
+            with self.assertRaisesRegex(ValueError, "Repeated"):
+                unique_designs([duplicate], [one])
+        rows = [dict(layout=str(i), condition="loss6", method=m, outcome=o, steps=steps)
+                for i, pair in enumerate((("success", "success"), ("timeout", "success"),
+                                          ("success", "timeout"), ("timeout", "timeout")))
+                for m, o, steps in zip(METHODS, ("timeout", *pair), (240, 100, 98), strict=True)]
+        self.assertEqual(paired(rows, ["0", "1", "2", "3"], "loss6"), [4, 0, 2, 2, 1, 1, 1, 1, "0.200000"])
+        self.assertEqual(paired(rows, ["3"], "loss6")[-1], "")
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            paired(rows[1:], ["0", "1"], "loss6")
+
+    def test_gaps_and_alarm_in_every_direction(self):
+        # A clipped hit and a missing return share their distance. Only the
+        # former can supply one of the three directions needed for retreat.
+        for i, (x, y) in enumerate(pm.DIRECTIONS):
+            for d, norm, flag in ((5.9, 5.9/6, 1), (6., 1., 1), (8., 1., 1), (41., 1., 0)):
+                points = [[d*x, d*y, 0.], [-x, -y, 0.]]
+                dist, n, _ = pm.project(points, (0., 0., 0.))
+                self.assertAlmostEqual(dist[i]/6, norm)
+                self.assertEqual(pm.coverage(np.flatnonzero(n == 0))[i], flag)
+            obs = [1.]*36 + [.2, .1, 0., 0.] + [1.]*36
+            obs[i] = (pm.STOP-.01)/6
+            command = lambda: pm.retreat(obs, (.8, .1), (0., 0.), .1)
+            np.testing.assert_allclose(command(), (-.1*x, -.1*y), atol=1e-9)
+            for j in range(17, 20):
+                k = 40 + (i+j) % 36
+                obs[k] = 0.
+                self.assertEqual(command(), (0., 0.))
+                obs[k] = 1.
+            obs[i] = 0.
+            self.assertEqual(command(), (0., 0.))
+
+    def test_loss_review_encoding_and_reference_bounds(self):
+        import loss_view as viewer
+        path = [[-.7, .55], [-.63348, .54751], [-.63348, .54751]]
+        parsed = viewer.decode(viewer.pack(path))
+        self.assertEqual(parsed, [(-700, 550), (-633, 548), (-633, 548)])
+        pool = viewer.generate([path, path])
+        self.assertEqual((len(pool["paths"]), pool["index"]), (1, [0, 0]))
+        receipt = viewer.receipt(dict(pool, sha256="a"*64, csv="b"*64))
+        self.assertEqual((receipt["trajectories"], receipt["samples"]), (2, 6))
+        changed = viewer.generate([path, [path[0], [-.634, .547], path[-1]]])
+        digest = viewer.receipt(dict(changed, sha256="a"*64, csv="b"*64))
+        self.assertNotEqual(receipt["mm_path_sha256"], digest["mm_path_sha256"])
+        with self.assertRaisesRegex(ValueError, "jump"):
+            viewer.pack([[0., 0.], [1., 0.]])
+        with self.assertRaisesRegex(ValueError, "path"):
+            viewer.decode("AAAA")
+        with self.assertRaisesRegex(ValueError, "references"):
+            viewer.validate(dict(pool, rows=[], layouts=[]), {"rows": [], "layouts": []})
+
+    def test_aborted_start_requires_its_own_accepted_retry(self):
+        import starts
+        tag = "trial/retrained/single_obstacle-50001+PPO"
+        case = dict(case_path="startup-20261228-012000-fcccc/single_obstacle-50001+PPO",
+                    method="PPO", layout="single_obstacle-50001", log_sha256="a"*64)
+        main = dict(runs={"current": "trial/retrained"}, gazebo={"cases": [case]})
+        row = dict(attempt=tag, retry=case["case_path"], retry_ulog=case["log_sha256"],
+                   decisions=0, session_sha256="f"*64, trace_sha256="b"*64, cause="battery telemetry",
+                   abort_ulog="c"*64, age_s=2.6, gap_s=3., unhealthy_frames=1,
+                   failsafe_frames=0, landed_disarmed=True)
+        starts.verify([row], main, None)
+        for change in (dict(landed_disarmed=False), dict(retry="another"), dict(abort_ulog="a"*64),
+                       dict(decisions=1), dict(retry_ulog="b"*64), dict(age_s=-1)):
+            with self.assertRaises(ValueError):
+                starts.verify([dict(row, **change)], main, None)
+        with self.assertRaises(ValueError):
+            starts.verify([], main, None)
+        case["case_path"] = "../single_obstacle-50001+PPO"
+        with self.assertRaisesRegex(ValueError, "Unexpected retry"):
+            starts.retry_rows(main, None)
+
+    def test_supplement_must_match_the_original_records(self):
+        import render
+        import regression
+        main = render.extract(HERE/"Fixtures/Review.html")
+        data = render.extract(HERE/"Fixtures/Transfer.html")
+        regression.validate(data, main)
+        for key in ("geometry_sha256", "platform_sha256", "actor_sha256", "prior_actor_sha256", "run"):
+            with self.assertRaisesRegex(ValueError, "Unmatched"):
+                regression.validate(dict(data, **{key:"other"}), main)
+        for kind in ("gazebo", "isaac"):
+            with self.assertRaisesRegex(ValueError, "matrix"):
+                regression.validate(dict(data, **{kind:data[kind][1:]}), main)
+        for key, value in (("input_width", 40), ("log_sha256", main["gazebo"]["cases"][0]["log_sha256"]),
+                           ("case_path", "regression/unrelated"), ("flags_checked", 1)):
+            faulty = copy.deepcopy(data)
+            faulty["gazebo"][0][key] = value
+            with self.assertRaises(ValueError):
+                regression.validate(faulty, main)
+        data["isaac"][0]["trace"][0][1] += .01
+        with self.assertRaisesRegex(ValueError, "Isaac data"):
+            regression.validate(data, main)
+
     def test_mass_and_axes(self):
         self.assertEqual(pm.AIR["battery_inclusive_kg"], [2.13, 2.36])
         self.assertEqual(pm.AIR["sim_mass_kg"], 2.245)
@@ -112,18 +274,135 @@ class PlatformTests(unittest.TestCase):
         self.assertLess(segment_gap(layout, np.array([-1., 0.]), np.array([1., 0.])), 0.)
         self.assertGreater(segment_gap(layout, np.array([-1., .6]), np.array([1., .6])), 0.)
 
+    def test_far_and_absent_are_distinct(self):
+        r, counts, near = pm.project([[7., 0., 0.], [0., 6., 0.], [-.25, 0., 0.]], [0., 0., 0.])
+        flags = pm.coverage(np.flatnonzero(counts == 0))
+        self.assertEqual((r[0], flags[0]), (6., 1.))
+        self.assertEqual((r[9], flags[9]), (6., 1.))
+        self.assertEqual((r[27], flags[27]), (6., 0.))
+        self.assertEqual((r[18], flags[18], near), (0., 1., 1))
+        with self.assertRaises(ValueError):
+            pm.coverage(range(36))
+        with self.assertRaises(ValueError):
+            pm.coverage([3, 3])
+        with self.assertRaises(ValueError):
+            pm.validate_observation([.4]*36+[0.]*4+flags)
+        with self.assertRaises(ValueError):
+            pm.validate_observation([1.]*36+[0.]*4+[0.]*36)
+
+    def test_live_sensor_rejects_untrustworthy_frames(self):
+        from unittest.mock import Mock
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            def sample(stamp, point, count=1):
+                reader = Mock()
+                def push(now, meta, buf, capacity):
+                    meta[0] = stamp
+                    buf[:3] = point
+                    return count
+                reader.latest_cloud.side_effect = push
+                return sensor_link.Sensor(reader, Path(folder))
+            sensor = sample(1., (7., 0., 0.))
+            r, frame = sensor.read(1.1, 1)
+            self.assertEqual((r[0], r[1]), (1., 1.))
+            self.assertEqual(pm.coverage(frame["missing"])[:2], [1., 0.])
+            with self.assertRaisesRegex(RuntimeError, "repeated"):
+                sensor.read(1.11, 2)
+            for stamp, point, count, message in [
+                    (.849, (1., 0., 0.), 1, "Stale"),
+                    (1.001, (1., 0., 0.), 1, "Stale"),
+                    (.99, (1., 0., 1.), 1, "Empty observation"),
+                    (.99, (float("nan"), 0., 0.), 1, "Invalid sensor"),
+                    (.99, (1., 0., 0.), 0, "Missing Gazebo")]:
+                with self.subTest(message=message, stamp=stamp), self.assertRaisesRegex(RuntimeError, message):
+                    sample(stamp, point, count).read(1., 1)
+
+    def test_flag_changes_output_of_retrained_actor_only(self):
+        r, n, _ = pm.project(*pm.raycast(frozen.load_layouts()["open-50000"], [0., 0., 1.6575]))
+        view = [*(r/6), .35, 0., 0., 0., *pm.coverage(np.flatnonzero(n == 0))]
+        counterfactual = view[:40]+[1.]*36
+        for folder in ("Prior", "Fixtures"):
+            sensor_link.controller.HERE = HERE / folder
+            sensor_link.controller.actor.cache_clear()
+            a, b = (sensor_link.action("PPO", obs) for obs in (view, counterfactual))
+            if folder == "Prior":
+                self.assertEqual(a, b)
+            else:
+                self.assertGreater(math.dist(a, b), 1e-5)
+                with self.assertRaises(ValueError):
+                    sensor_link.controller.action("PPO", view[:40])
+
+    def test_single_flag_changes_are_reproducible(self):
+        import flag_example as probe
+        page = probe.render.extract(HERE/"Fixtures/Review.html")
+        row, = (r for r in page["gazebo"]["cases"] if r["method"] == "PPO" and r["layout"] == probe.CASE)
+        sample = probe.json.loads((HERE/"Fixtures"/probe.filename).read_bytes())
+        probe.verify(sample,row)
+        self.assertEqual(len(sample["changed"]), 23)
+        delta = next(v for v in sample["changed"] if v["sector"] == 13)
+        self.assertAlmostEqual(delta["delta"], .02533235)
+        corrupt = copy.deepcopy(sample)
+        corrupt["changed"][0]["raw"][0] -= .0001
+        with self.assertRaisesRegex(ValueError, "one-flag"):
+            probe.verify(corrupt, row)
+        with self.assertRaisesRegex(ValueError, "Different flight"):
+            probe.verify(dict(sample, log_sha256="0"*64), row)
+        invalid = sample["obs"].copy()
+        invalid[13] = .50
+        with self.assertRaises(ValueError):
+            probe.infer(invalid)
+
+    def test_flag_probe_never_changes_guard_or_replay_state(self):
+        from flag_response import probe, summarize
+        sensor_link.controller.HERE = HERE/"Fixtures"
+        sensor_link.controller.actor.cache_clear()
+        observed = [1.]*36+[.4, .1, 0., 0.]+[1.]*36
+        observed[0] = (pm.STOP-.01)/6
+        observed[58] = 0.
+        tracker = sensor_link.PlatformTracker()
+        copy0 = copy.deepcopy(observed)
+        reference = sensor_link.PlatformTracker()
+        for i in range(2):
+            a, b = probe(tracker, "PPO", observed, (.1, .0), .1)
+            self.assertEqual(a, reference.step("PPO", observed, (.1, .0), .1))
+            self.assertEqual(observed, copy0)
+            self.assertEqual(tracker.__dict__, reference.__dict__)
+            self.assertNotEqual(a[0], b[0])
+            self.assertEqual(a[1:], b[1:])
+            self.assertEqual(a[3], 1)
+        stats = summarize([(True, True, .2, .0), (True, False, .4, .05),
+                           (False, False, 0., 0.)])
+        self.assertEqual(stats["raw_changed"], "2")
+        self.assertEqual(stats["ff_changed"], "1")
+        self.assertEqual(stats["ff_mixed_changed"], "0")
+        self.assertEqual(stats["mean_raw_delta"], "0.20000000")
+
     def test_guard_both_methods(self):
         sensor_link.controller.HERE = HERE / "Fixtures"
         sensor_link.controller.actor.cache_clear()
-        for m in ("APF", "PPO"):
-            tracker = sensor_link.PlatformTracker()
-            for distance in (pm.STOP+.1, pm.STOP-.001):
-                obs = [distance / 6]+[1.]*35+[.5, 0., 0., 0.]
-                _, v, _, stopped = tracker.step(m, obs, (0., 0.), .1)
-                self.assertEqual(stopped, distance <= pm.STOP)
+        for method in ("APF", "PPO"):
+            for mode in ("far", "soft", "hard", "alarm", "opposed", "unseen", "narrow"):
+                tracker = sensor_link.PlatformTracker()
+                d = {"far": pm.STOP+.1, "hard": pm.HARD_STOP-.001, "alarm": 0.}.get(mode, pm.STOP-.01)
+                obs = [d / 6]+[1.]*35+[.5, 0., 0., 0.]+[1.]*36
+                if mode == "opposed":
+                    obs[12] = d / 6
+                if mode == "unseen":
+                    obs[40+17] = 0.
+                if mode == "narrow":
+                    obs[19] = (pm.STOP+.03)/6
+                _, v, ref, stopped = tracker.step(method, obs, (0., 0.), .1)
+                self.assertEqual(stopped, mode not in ("soft", "far"))
                 self.assertLessEqual(math.hypot(*v), .100001)
+                self.assertEqual(tracker.retreat_steps, int(mode == "soft"))
                 if stopped:
                     self.assertEqual(v, (0., 0.))
+                    self.assertEqual(ref, (0., 0.))
+                elif mode == "soft":
+                    self.assertLess(v[0], 0.)
+                    self.assertLess(ref[0], 0.)
+                    self.assertEqual(pm.retreat(obs, (0., 0.), (0., 0.), .1), (0., 0.))
+                    self.assertEqual(pm.retreat(obs, (1., 0.), (1., 0.), .1), (0., 0.))
 
     def test_artifact(self):
         policies = actors(HERE / "Fixtures")

@@ -41,7 +41,9 @@ def actors(study):
     selection, chosen = selected_actor(study)
     if selection.get("platform_sha256") != pm.SPEC_HASH:
         raise ValueError("This PPO was not selected for the current Qingyun-2 profile")
-    _, frozen = selected_actor(STUDY / "Fixtures")
+    if selection.get("input_width") != pm.OBS_WIDTH:
+        raise ValueError("Expected the retrained coverage-aware policy")
+    _, frozen = selected_actor(HERE / "Prior")
     if sha(frozen) == sha(chosen):
         raise ValueError("Expected two distinct actors")
     return dict(zip(METHODS, (None, frozen, chosen), strict=True))
@@ -61,7 +63,7 @@ def inspect_stage(env, bank):
     from pxr import UsdPhysics
 
     geo = env.geometry
-    reference = []
+    reference, valid = [], []
     altitude = pm.NAV["height_agl_m"] + pm.HEIGHT / 2
     for i, layout in enumerate(bank):
         root = f"/World/envs/env_{i}/UAV"
@@ -80,14 +82,19 @@ def inspect_stage(env, bank):
         if not (np.allclose(angles, pm.LASER["driver_rpy_deg"])
                 and np.allclose(sensor.GetAttribute("xformOp:translate").Get(), pm.LASER["sim_origin_body_m"])):
             raise ValueError("Incorrect sensor pose in USD")
-        ranges, _, _ = pm.project(*pm.raycast(layout, [*layout["start"], altitude]))
+        ranges, counts, _ = pm.project(*pm.raycast(layout, [*layout["start"], altitude]))
         reference.append(ranges)
-    observed = geo.ranges(geo.start).cpu().numpy()
+        valid.append(counts > 0)
+    observed, flags = geo.ranges(geo.start, with_support=True)
+    if not np.array_equal(np.asarray(valid), flags.cpu().numpy()):
+        raise ValueError("Inconsistent sector support at reset")
+    observed = observed.cpu().numpy()
     error = np.abs(observed - np.asarray(reference))
     if np.max(error) > 1e-3:
         raise ValueError(f"Invalid start sectors {np.unravel_index(error.argmax(), error.shape)} {error.max()}")
     return dict(prims_checked=len(bank), sectors=int(error.size), max_sector_error_m=float(error.max()),
-                mass_kg=float(mass), kinematic=True)
+                mass_kg=float(mass), kinematic=True, flags_checked=int(flags.numel()),
+                input_width=pm.OBS_WIDTH, missing_flags=int((~flags).sum()))
 
 
 def run(study, out):

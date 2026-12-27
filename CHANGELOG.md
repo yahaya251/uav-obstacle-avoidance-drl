@@ -1,5 +1,15 @@
 # Release history
 
+## 2026-12-28 · Version 0.5.0
+
+- [Actor input controls](research/Platform/actor_input.py) replay all seven scan conditions with identical policy weights. Each command influences the next state. The motion guard keeps the actual coverage flags.
+
+- The new 76-input policy distinguishes a missing LiDAR return from a measured distance at the 6 m cap. The previous 40-input Qingyun-2 actor remains in [Prior](research/Platform/Prior/) for matched tests. A [recorded example](research/Platform/Fixtures/Review.html#track=gazebo&layout=single_obstacle-50001&method=PPO&time=4.204&sector=13) isolates the effect of changing one flag.
+- A shared near-obstacle check permits a bounded outward step only with three confirming sectors. It clears the three original stalled starts for both actors. The hard stop, goal radius and deadline stay in place.
+- Added retraining with perturbed supervised inputs, seed selection, controls for flags and supervised updates, matched loss tests and [recorded paths for 4,200 trials](research/Platform/Fixtures/Loss.html). The fixed-gap test preserves all remaining timeouts.
+- Repeated the two-simulator evaluation. The [nine additional Gazebo flights](research/Platform/Fixtures/Transfer.html) test the original three starts under ROS 2 and PX4. The [startup ledger](research/Platform/Fixtures/starts.json) separates zero-decision interruptions from scored attempts.
+- Updated the Windows menus, live Isaac loop and Ubuntu replay. [Run a new campaign](research/Platform/README.md#run-a-new-comparison) or inspect the offline trajectories. Existing X500 studies still have separate launch paths.
+
 ## 2026-12-27 · Qingyun-2 and Mid-360 simulation
 
 - Added the shared [hardware profile](research/Platform/qingyun2.json), a Gazebo airframe and an analytic point cloud plugin, a GPU projection and a CPU reference. The profile separates documented values from modeling assumptions.
