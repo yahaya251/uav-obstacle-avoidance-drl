@@ -166,8 +166,12 @@ def play(prepared):
     if view not in ("fixed","orbit") or not HERE.name.startswith("play-"+view+"-"):
         raise ValueError("Choose fixed or orbit")
     os.environ["WIA_REPLAY_VIEW"] = view
+    # Synchronize the Qt overlay and the Gazebo scene on software graphics.
+    # A separate Qt render thread can otherwise show the previous caption
+    # on the first frame of a new layout. Gazebo retains its own render thread.
+    os.environ["QSG_RENDER_LOOP"] = "basic"
     if view == "fixed":
-        os.environ.update(QT_QUICK_BACKEND="software", QSG_RENDER_LOOP="basic")
+        os.environ["QT_QUICK_BACKEND"] = "software"
     from gz.transport13 import Node
     arena()
     conf = configure_gui(view)
