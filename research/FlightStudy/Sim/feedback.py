@@ -9,6 +9,8 @@ import time
 
 HERE=Path(__file__).resolve().parent
 OUT=HERE/"capture"
+PLATFORM=(HERE/"qingyun2.json").is_file()
+MODEL="wia_qingyun2" if PLATFORM else "wia_link_x500"
 pid=int(sys.argv[1])
 env=Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
 ns=os.environ.get("PX4_UXRCE_DDS_NS","")
@@ -18,7 +20,7 @@ if (not ns.startswith("wia_sitl_") or not ns[9:].isdigit() or
     or not HERE.is_relative_to(Path("/home/uav/uav-nav-runtime"))
     or b"linux,dummy-virt" not in Path("/sys/firmware/devicetree/base/compatible").read_bytes()
     or any(x.encode() not in env for x in ("PX4_UXRCE_DDS_NS="+ns,"PX4_SIM_MODEL=gz_x500","PX4_GZ_WORLD=wia_link",
-                                           "PX4_GZ_MODEL_NAME=wia_link_x500","GZ_IP=127.0.0.1","ROS_DOMAIN_ID=76"))):
+                                           "PX4_GZ_MODEL_NAME="+MODEL,"GZ_IP=127.0.0.1","ROS_DOMAIN_ID=76"))):
     raise SystemExit("Local simulation identity check failed")
 
 import rclpy
@@ -44,6 +46,12 @@ steps=[]
 
 import frozen
 from controller import Tracker
+if PLATFORM:
+    from platform_model import LIMIT
+    from sensor_link import PlatformTracker,Sensor
+    Tracker=PlatformTracker
+else:
+    LIMIT=5.8
 import xml.etree.ElementTree as ET
 options=json.loads((HERE/"case.json").read_bytes())
 method=options["method"]
@@ -54,7 +62,7 @@ if method not in ("APF","PPO","PPO-v1"): raise ValueError("Invalid simulator cas
 # before making any request, then start every flight with a clean tracker.
 preflight_start=time.monotonic()
 for warm in range(3):
-    obs=frozen.observation(world,world["start"],(0.,0.))
+    obs=([1.]*36+[.4,0.,0.,0.] if PLATFORM else frozen.observation(world,world["start"],(0.,0.)))
     Tracker().step(method,obs,world["start"],.1)
 print("Policy self-test before preflight",method,round(time.monotonic()-preflight_start,4),"wall seconds",flush=True)
 tracker=Tracker()
@@ -67,6 +75,7 @@ reader.snapshot.restype=None
 reader.finish_observer.restype=None
 if reader.observe(" ".join(c.get("name") for c in collisions).encode())!=1:raise RuntimeError("Observer unavailable")
 snapshot=(ctypes.c_double*6)()
+lidar=Sensor(reader,OUT) if PLATFORM else None
 batteries=[]
 out=(OUT/"trace.csv").open("w",newline="",buffering=1)
 csvout=csv.writer(out)
@@ -229,7 +238,7 @@ try:
             xy=g[1:3]
             altitude=g[3]-zero[2]
             crossed=snapshot[5]>=nav_start
-            if crossed or abs(xy[0])>=5.8 or abs(xy[1])>=5.8 or altitude<.8:
+            if crossed or abs(xy[0])>=LIMIT or abs(xy[1])>=LIMIT or altitude<.8:
                 outcome="collision"
             elif elapsed <=24 and math.dist(xy,world["goal"])<=.35 and altitude>1.:
                 outcome="success"
@@ -245,7 +254,11 @@ try:
                 # Simulated angular ranges use the physical position. Relative
                 # goal and horizontal velocity use the PX4 estimate in ENU.
                 est=(world["start"][0]+e.y-origin[1],world["start"][1]+e.x-origin[0])
-                obs=frozen.observation(world,xy,(e.vy,e.vx))
+                if PLATFORM:
+                    sectors,exposure=lidar.read(t,decision)
+                    obs=sectors+[0.,0.,e.vy,e.vx]
+                else:
+                    obs=frozen.observation(world,xy,(e.vy,e.vx))
                 obs[36:38]=[(target-pos)/12. for target,pos in zip(world["goal"],est)]
                 begin=time.perf_counter_ns()
                 raw,ff,ref,guard=tracker.step(method,obs,est,dt)
@@ -255,6 +268,7 @@ try:
                 last_decision=t
                 rec=dict(i=decision,t=t,nav_s=elapsed,dt=dt,est=est,px4_us=int(e.timestamp),xyz=g[1:4],
                          obs=obs,raw=raw,ff=ff,guard=guard,target_ned=goal,policy_us=us)
+                if PLATFORM:rec["lidar"]=exposure
                 print(json.dumps(rec,allow_nan=False,separators=(",",":")),file=decisions)
         if phase!="land": publish(goal,ff)
         count+=1

@@ -18,7 +18,11 @@ ASSETS=PX/"Tools/simulation/gz"
 XRCE=ROOT/"install/xrce"
 OUT=HERE/"capture"
 WORLD="wia_link"
-MODEL="wia_link_x500"
+PLATFORM=(HERE/"qingyun2.json").is_file()
+if PLATFORM:
+    import airframe
+    from platform_model import SPEC_HASH,command_params
+MODEL=airframe.MODEL if PLATFORM else "wia_link_x500"
 children=[]
 streams=[]
 
@@ -61,10 +65,13 @@ def world():
     for j,(x,y,r) in enumerate(layout["obstacles"]):
         solid(link,f"post{j}",(x,y,1.25),".99 .47 .11 1",radius=r,height=2.5,collision=True)
     solid(link,"goal",(*layout["goal"],.015),".11 .94 .40 1",radius=.35,height=.02)
-    m=ET.SubElement(w,"include")
-    ET.SubElement(m,"uri").text="model://x500"
-    ET.SubElement(m,"name").text=MODEL
-    ET.SubElement(m,"pose").text=" ".join(map(str,layout["start"]))+" .245 0 0 0"
+    if PLATFORM:
+        w.append(airframe.vehicle(ASSETS,layout))
+    else:
+        m=ET.SubElement(w,"include")
+        ET.SubElement(m,"uri").text="model://x500"
+        ET.SubElement(m,"name").text=MODEL
+        ET.SubElement(m,"pose").text=" ".join(map(str,layout["start"]))+" .245 0 0 0"
     ET.indent(spec)
     spec.write(OUT/"world.sdf",encoding="utf-8",xml_declaration=True)
     from contact_check import instrument
@@ -127,6 +134,12 @@ def main():
            "firmware_sha256":hashlib.sha256((BUILD/"bin/px4").read_bytes()).hexdigest(),
            "files":{p.name:hashlib.sha256(p.read_bytes()).hexdigest()
                     for p in [*HERE.glob("*.py"),*HERE.glob("*.json"),HERE/"start.sh",HERE/"local.xml",HERE/"pace.cc",HERE/"observe.cc",OUT/"world.sdf"]}}
+    if PLATFORM:
+        airframe.apply_sitl(env)
+        bench.update(platform=SPEC_HASH,px4_params=command_params(),
+          lidar_binary_sha256=hashlib.sha256((HERE.parents[1]/"libWiaMid360.so").read_bytes()).hexdigest())
+        for name in ("mid360.cc","mid360_receiver.hh","build_platform.py"):
+            bench["files"][name]=hashlib.sha256((HERE.parents[1]/name).read_bytes()).hexdigest()
     (OUT/"session.json").write_text(json.dumps(bench,indent=2)+"\n")
     launch("gazebo",["gz","sim","-s","-r","-v","3",OUT/"world.sdf"],env)
     for _ in range(42):

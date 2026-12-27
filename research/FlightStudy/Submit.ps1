@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Study,
       [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Batch,
       [Parameter(Mandatory)][string]$Cases,[switch]$Watch,[switch]$Approach,[switch]$VirtualGoal,
-      [switch]$StartupRetry)
+      [switch]$StartupRetry,[switch]$Platform)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=(Get-Item $PSScriptRoot).Parent.Parent.FullName
@@ -31,6 +31,13 @@ foreach($case in $casesList) {
 $files=@('Sim/observe.cc','Sim/pace.cc','Sim/harness.py','Sim/start.sh','Sim/feedback.py','Sim/local.xml','Sim/controller.py','Sim/batch.py','Sim/read_power.py')
 $files=@($files|ForEach-Object {Join-Path $PSScriptRoot $_})
 $files+=@('Guest/arena.py','Guest/contact_check.py','Policy/frozen.py','Policy/actor.json','Policy/layouts.json')|ForEach-Object {Join-Path $cross $_}
+if($Platform){
+    if ($Approach -or $VirtualGoal -or ($casesList -cmatch '\+PPO-v1$')) {throw 'Choose the paired Qingyun-2 profile only.'}
+    $platformDir=Join-Path $root 'research/Platform'
+    $files+=@('platform_model.py','qingyun2.json','airframe.py','mid360.cc','mid360_receiver.hh','sensor_link.py','build_platform.py') |
+        ForEach-Object {Join-Path $platformDir $_}
+    $files+=Join-Path $PSScriptRoot 'Sim/approach.py'
+}
 if ($casesList -cMatch '\+PPO$') {
     $files+=@((Join-Path $studyDir 'winner.json'),(Join-Path $studyDir 'actor_v2.json'))
 }
@@ -101,7 +108,7 @@ if ($rc) {
                @($retryList | Where-Object {$_ -cnotin $casesList}).Count){throw 'Unexpected startup retry.'}
             $retryName="startup-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$([guid]::NewGuid().ToString('N').Substring(0,5))"
             Write-Host "Navigation did not start. Keeping $output and starting $job once in $retryName."
-            & $PSCommandPath -Study $Study -Batch $retryName -Cases $job -Watch:$Watch -Approach:$Approach -VirtualGoal:$VirtualGoal -StartupRetry
+            & $PSCommandPath -Study $Study -Batch $retryName -Cases $job -Watch:$Watch -Approach:$Approach -VirtualGoal:$VirtualGoal -Platform:$Platform -StartupRetry
         }
     }
 }

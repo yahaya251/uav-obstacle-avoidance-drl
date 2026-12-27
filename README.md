@@ -1,43 +1,69 @@
-# UAV obstacle avoidance in unknown static layouts
+# UAV obstacle avoidance with local LiDAR observations
 
-[Lab introduction](docs/lab-brief.md) · [How the algorithm works](docs/project-explained.md) · [Windows and Ubuntu setup](docs/clean-install.md) · [Scan experiment](research/ScanStudy/README.md) · [Release history](CHANGELOG.md)
+[Lab introduction](docs/lab-brief.md) · [How the algorithm works](docs/project-explained.md) · [Windows and Ubuntu](docs/clean-install.md) · [Qingyun-2 experiment](research/Platform/README.md) · [Changes](CHANGELOG.md)
 
-A drone has a destination and local range measurements, but no obstacle map. This project trains a fixed-height navigation policy from demonstrations and PPO, then compares it with artificial potential fields (APF). Isaac Lab supports training and evaluation. A separate ROS 2 and PX4 software-in-the-loop experiment tests how a simulated X500 follows those decisions in Gazebo.
+A simulated UAV knows its goal and estimates its motion. It has no obstacle map. Can a learned policy steer around obstacles more consistently than an artificial potential field (APF), and does it still reach the goal when PX4 tracks the requests?
 
-## Start with the simulation data
+The main experiment uses a **Qingyun-2 model with a Livox Mid-360 approximation**. Isaac Lab evaluates a fixed-height policy. Gazebo, ROS 2 and PX4 test that policy in a separate software-in-the-loop simulation. The repository does not contain real flight logs or a hardware controller.
 
-Use Python 3.11 or 3.12 in a virtual environment. From the repository root, run the commands below. The first command installs the optional analysis dependencies. The remaining commands run locally without a VM, GPU or vehicle.
+## See the routes
 
-```sh
-python -m pip install -e ".[flight,scan]"
-python research/FlightStudy/Tools/replay.py
-python research/ScanStudy/planar.py --out runs/scan-01
-python research/ScanStudy/planar.py --out runs/scan-01 --check
+1. Download a local copy and open [Review.html](research/Platform/Fixtures/Review.html) in a browser. The HTML is self-contained. No installation is required for playback.
+2. Start on the single post, select **All three controllers** and compare **Gazebo + PX4 · Run 1** with **Run 2**. Use **Top view** to see the turn, then **Inspect LiDAR** to see the input for each controller.
+3. Switch to **Isaac Lab** for the same layout. The paths start at the beginning of navigation. An overlay compares separate trials. Playback never commands the vehicle.
+
+## Read the evidence
+
+| Test | APF | Prior PPO | Retrained PPO |
+| --- | ---: | ---: | ---: |
+| Isaac Lab, paired | 4/6 | 5/6 | 6/6 |
+| Isaac Lab, standard | 43/60 | 50/60 | 60/60 |
+| Isaac Lab, varied | 0/40 | 32/40 | 37/40 |
+| Gazebo, run 1 | 4/6 | 4/6 | 6/6 |
+| Gazebo, run 2 | 4/6 | 3/6 | 6/6 |
+
+Each cell gives goals reached over attempts. The prior actor keeps its original weights. The retrained actor uses training demonstrations, learner-state corrections and supervised updates between PPO rollouts. Seed 17 was selected on 58/60 validation arrivals. All three methods share the new observation model. The 40 varied layouts concentrate on a single obstacle family.
+
+The flight integration checks passed for all 36 PX4 simulations. There were 9 timeouts and no recorded obstacle contacts. The prior actor timed out on the single-post and corridor routes in run 2 after reaching both goals in run 1. On the first recess route it did the reverse.
+
+Review the [first campaign](research/Platform/Fixtures/outcomes.csv), [second Gazebo run](research/Platform/Fixtures/replication.csv) and [evaluation conditions](research/Platform/README.md#what-the-tests-establish) together. These small repeat runs describe the same six layouts. They cannot establish field reliability.
+
+## Run the project
+
+For Windows 11 x64, read the [installation guide](docs/clean-install.md). The quick checks work without starting a flight.
+
+```bat
+Setup-Windows.cmd -Mode Replay
+Run-Qingyun.cmd -Mode Check
+Run-Qingyun.cmd -Offline
+Run-Qingyun-Steps.cmd -Plan
 ```
 
-| Goal | Open or run | What to look for |
+| Goal | Command from the root | What opens or runs |
 | --- | --- | --- |
-| Review measured simulation paths | `research/FlightStudy/Runs/study01/Compare.html` | Select the single obstacle and compare when each controller turns |
-| Inspect a recorded flight in 3D | `research/FlightStudy/Runs/study01/Flight-3D.html` | Navigation segment, goal, contact or timeout |
-| Change the sensor input | `runs/scan-01/Paths.html` | Compare the ideal scan with a 10° indexing error |
-| Present on Windows | [Setup and launchers](docs/clean-install.md) | Choose the offline viewer, the live Isaac loop or the Gazebo replay |
-| Collect a new simulation | [Full study](docs/clean-install.md#choose-the-workflow) | Use an unused study name on a configured host and guest |
+| Review saved paths | `Run-Qingyun.cmd` | Local browser, all six paired scenes |
+| Query measurements | `Run-Qingyun.cmd -Mode Records` | Local SQLite index, private notes and links to paired replays |
+| Present all three views | `Run-Complete-Demo.cmd` | Browser and Gazebo replays plus live Isaac Lab. Use `-Run qy01` for an audited local run. |
+| Choose a stage | `Run-Qingyun-Steps.cmd` | Ten numbered actions |
+| Watch live policy decisions | `Run-Qingyun-Isaac.cmd` | Continuous APF and retrained PPO comparison on a configured NVIDIA host |
+| Replay Gazebo motion | `Run-Qingyun-Ubuntu.cmd` | Two desktop shortcuts and the recorded comparison in the managed Ubuntu guest |
+| Collect fresh evidence | `Run-Qingyun-Full.cmd -Run qy01` | CPU reference, Isaac Lab, finite display check, 18 new PX4 SITL flights and an audit |
+| Reopen that result | `Run-Qingyun.cmd -Run qy01` | Checked local review for that run |
 
-The scan command creates a fresh directory. On later checks keep `--check` or choose another output name. The replay uses exported data. New training and PX4 acquisition require dedicated simulator environments.
+A full campaign requires a configured host and simulation guest. After an interactive campaign the new comparison stays open alongside the simulator displays. Use `-NonInteractive -Headless` for unattended collection after license acceptance. Use a new ID each time. Training is optional and uses its own fresh ID. See the [detailed workflow](research/Platform/README.md#run-a-new-comparison).
 
-## How to interpret the results
+## Project map
 
-For the six main public `study01` layouts, the learned policy arrived on 6/6 and basic APF on 2/6, with four contacts. With a common approach filter, basic APF reached 3/6 and the virtual-goal rule reached 6/6. Read the [paired comparisons and limitations](docs/project-explained.md#what-the-published-simulation-shows) before comparing speed. All flight results describe simulation.
-
-### Current project map
-
-| Folder | Purpose |
+| Directory | Purpose |
 | --- | --- |
-| [FlightStudy](research/FlightStudy) | Teacher demonstrations, model selection, simulated tracking, validation and saved views |
-| [ScanStudy](research/ScanStudy) | Synthetic scan errors, offline ROS 2 bag checks and stationary references |
-| [CrossSim](research/CrossSim) | Shared analytical ranges, action limits and geometry |
-| [Isaac Lab](isaac_lab) | Batched training environments and policy evaluation |
-| [Windows](setup/windows) and [Ubuntu guest](setup/flight-guest) | Installation, launchers and simulator support |
+| [Platform](research/Platform) | Shared profile, airframe, sensor, guest adapter, evaluation, audit and viewer |
+| [FlightStudy](research/FlightStudy) | Training, selection, SITL harness and earlier X500 controls |
+| [Isaac Lab](isaac_lab) | Batched policy environments and live display |
+| [CrossSim](research/CrossSim) | Common layouts, references and geometry |
+| [ScanStudy](research/ScanStudy) | Separate synthetic scan errors and read-only checks of offline bags |
+| [Windows host](setup/windows) and [Ubuntu guest](setup/flight-guest) | Installation and simulator support |
+
+The following earlier experiments answer separate questions. Their sensor assumptions, vehicles and denominators differ. The X500 comparison remains available for reproducibility in [the historical results](docs/project-explained.md#what-the-published-simulation-shows).
 
 ## Planar benchmark and passive monitor
 

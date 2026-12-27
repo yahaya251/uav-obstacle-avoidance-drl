@@ -5,9 +5,11 @@ P=Path(__file__).resolve().parents[1]
 def encode(o):return json.dumps(o,separators=(",",":"),allow_nan=False).replace("<","\\u003c")
 def render(o):
     return (P/"Display/Orbit.html.in").read_text("utf8").replace("@DATA@",encode(o)).encode("utf8")
-def live(dest,bank):
+def live(dest,bank,vehicle=None):
     assert len(bank)==6 and all(k==v["id"] for k,v in bank.items())
-    (dest/"Live-3D.html").write_bytes(render(dict(live=True,layouts=bank)))
+    html=render(dict(live=True,layouts=bank,vehicle=vehicle))
+    if vehicle:html=html.replace(b"X500 flight review",b"Qingyun-2 flight review")
+    (dest/"Live-3D.html").write_bytes(html)
 def clip(r):
     tr=r["trace"]
     begin=next(t[0] for t in tr if t[3]>.08)-1.

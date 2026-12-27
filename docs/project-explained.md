@@ -8,6 +8,38 @@ A drone knows where its goal is but has no obstacle map. If it always moves dire
 
 The prototype uses one simulated multirotor at a fixed reference height. At inference the policy receives one observation. It depends on localization and a known goal. The current evidence covers static obstacles and horizontal motion.
 
+## Current experiment on the Qingyun-2
+
+Open [the offline replay](../research/Platform/Fixtures/Review.html) from a local checkout. Select all three controllers. The prior actor is the previously selected network, with weights held fixed. Its input now comes from the new sensor model. The retrained actor learned the same 40-input interface using the updated footprint and sensor. APF uses the same observed distances and footprint. All three face the same 24 s deadline.
+
+### What changes at each decision
+
+Consider the single-post route. A tilted synthetic Mid-360 frame gives a set of three-dimensional points relative to the aircraft. The controller keeps an altitude band, finds the nearest horizontal distance in each of 36 directions, and adds four numbers for goal displacement and horizontal velocity. It must infer a detour from this snapshot. When a post blocks the direct route, the policy can start a turn before APF's repulsion is large. Once the path clears, the goal offset favors turning back.
+
+A point in the near blind region triggers a hold. Empty directions remain distinct in the log, but the network sees the same 6 m encoding for unknown and distant sectors. This is a limitation of the current actor. Adding a validity bit per sector would change the input and require retraining and a new comparison.
+
+The Isaac Lab experiment uses fixed-height motion and samples an aligned exposure at every policy tick. Gazebo integrates a rigid body, uses its orientation for ray intersections, and receives position and velocity estimates from the autopilot. Both methods in each Gazebo comparison use the same approach limiter. Changing the simulator changes several factors at once, including the clock, tilt and tracking response.
+
+### What the training and flights show
+
+The controller learns from a teacher on training-only geometry, then receives corrective labels along learner trajectories. Supervised updates continue during PPO. Selection uses validation goals before any test counts are read. The winning seed was 17. See [training and evaluation](../research/Platform/README.md#how-the-controller-learns) for the split IDs, label counts, actor shape, filter and selection rule.
+
+| Test | APF | Prior PPO | Retrained PPO |
+| --- | ---: | ---: | ---: |
+| Isaac Lab, paired | 4/6 | 5/6 | 6/6 |
+| Isaac Lab, standard | 43/60 | 50/60 | 60/60 |
+| Isaac Lab, varied | 0/40 | 32/40 | 37/40 |
+| Gazebo, run 1 | 4/6 | 4/6 | 6/6 |
+| Gazebo, run 2 | 4/6 | 3/6 | 6/6 |
+
+The flight integration checks passed for all 36 PX4 simulations. There were 9 timeouts and no recorded obstacle contacts. The prior actor timed out on the single-post and corridor routes in run 2 after reaching both goals in run 1. On the first recess route it did the reverse.
+
+The large fixed-height test and small flight study should be reported separately. A six-route replicate measures sensitivity on the same layouts. It does not add six independent obstacle designs. A return inside the target radius during the navigation window counts as an arrival. A successful command trace, recovery or exit from a recess alone does not.
+
+## Historical X500 experiments
+
+The following sections explain the earlier `study01` controls. They preserve the setup, the ideal planar ranges and the additional rule-based baselines needed to interpret those data. For current dimensions, sector handling and results, use the [Qingyun-2 guide](../research/Platform/README.md).
+
 ## Start with a recorded flight
 
 In a Python 3.11 or 3.12 environment, run the following commands at the repository root.

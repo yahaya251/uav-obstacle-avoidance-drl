@@ -67,9 +67,18 @@ def main():
     options.add_argument("--headless", action="store_true", help="Skip the GUI. Runs one full rotation by default.")
     options.add_argument("--cycles", type=int, help="Number of pairs. The GUI loops by default.")
     options.add_argument("--device", default="cuda:0")
+    options.add_argument("--qingyun", action="store_true", help="Use the Qingyun-2 and Mid-360 profile")
     args = options.parse_args()
+    if args.qingyun:
+        from uav_isaac import use_qingyun
+        platform = use_qingyun()
     winner, checkpoint = selected_actor(args.study.resolve())
     if args.audit:
+        capture = json.loads((args.audit / "manifest.json").read_bytes())
+        if capture.get("platform_sha256") != (platform.SPEC_HASH if args.qingyun else None):
+            raise ValueError("Incorrect display profile")
+        if args.qingyun and capture.get("sensor_sha256") != sha256((platform.ROOT / "mid360_torch.py").read_bytes()).hexdigest():
+            raise ValueError("Changed sensor")
         print(json.dumps(audit(args.audit, checkpoint, winner, args.minimum), indent=2))
     else:
         import paired_demo
@@ -78,7 +87,11 @@ def main():
             launch.append("--headless")
         if args.cycles is not None or args.headless:
             launch.extend(["--cycles", str(args.cycles if args.cycles is not None else len(SLOTS))])
-        paired_demo.main(launch, layout_builder=setup, active_pairs=SLOTS, extra=provenance(winner))
+        extra = provenance(winner)
+        if args.qingyun:
+            extra.update(platform_sha256=platform.SPEC_HASH, vehicle="Qingyun-2",
+                         sensor_sha256=sha256((platform.ROOT / "mid360_torch.py").read_bytes()).hexdigest())
+        paired_demo.main(launch, layout_builder=setup, active_pairs=SLOTS, extra=extra)
 
 
 if __name__ == "__main__":

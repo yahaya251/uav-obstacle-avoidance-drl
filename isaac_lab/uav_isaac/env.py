@@ -9,6 +9,7 @@ from pxr import Gf, UsdGeom, UsdLux, UsdPhysics
 
 from .env_cfg import ALTITUDE_M, CONTROL_PERIOD_S, HALF_WORLD_M, UAVEnvCfg
 from .geometry import CONFIG, RAY_COUNT, PlanarGeometry, limit_velocity_batch
+from . import PLATFORM
 
 
 OBSTACLE_HEIGHT_M = 2.5
@@ -68,6 +69,11 @@ def _author_arena(stage, root, layout):
         stage, f"{root}/Goal", CONFIG.goal_radius, 0.02,
         (goal_east, goal_north, 0.015), (0.22, 0.80, 0.49),
     )
+
+    if PLATFORM:
+        import mid360_torch
+        mid360_torch.author(stage, root, _box, _cylinder)
+        return
 
     # The lightweight visual model fits within the navigation disc. The arms
     # and rotors have no actuator or flight-control configuration.
@@ -140,7 +146,7 @@ class UAVEnv(DirectRLEnv):
         self._policy_obs, self._min_range = self.geometry.observe(
             self.position, self.velocity, ranges=raw_ranges,
         )
-        self._center_range = raw_ranges[:, :: RAY_COUNT // CONFIG.rays].amin(dim=1)
+        self._center_range = self._min_range if PLATFORM else raw_ranges[:, :: RAY_COUNT // CONFIG.rays].amin(dim=1)
         self._observations_current = True
 
     def _pre_physics_step(self, actions: torch.Tensor):

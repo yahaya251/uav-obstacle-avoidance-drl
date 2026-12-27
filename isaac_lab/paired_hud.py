@@ -27,6 +27,34 @@ def stroke(stage, path, colour, width, points):
     return line
 
 
+def flight_visual(stage, root, side, height):
+    """One visual projection of the scored state, independent of PhysX render caches."""
+    import mid360_torch
+    from uav_isaac import PLATFORM
+
+    # A stopped and restarted Kit timeline can hold the last rigid-body
+    # transform in Fabric even while policy steps and USD curves advance.
+    # The original kinematic prim remains attached to the environment.
+    # Hide only its artwork. The sibling is visual-only and has no collider.
+    UsdGeom.Imageable(stage.GetPrimAtPath(root + "/UAV")).MakeInvisible()
+    display = root + "/NavigationDisplay"
+    position = UsdGeom.Xform.Define(stage, display).AddTranslateOp()
+    body = display + "/UAV"
+    UsdGeom.Xform.Define(stage, body)
+    colour = COLOURS[side]
+    _box(stage, body + "/Body", (.226, .146, .134), (0., 0., 0.), colour)
+    mid360_torch.author(stage, display, _box, _cylinder)
+    for idx in range(4):
+        rotor = UsdGeom.Gprim(stage.GetPrimAtPath(f"{body}/Rotor_{idx}"))
+        rotor.CreateDisplayColorAttr([Gf.Vec3f(*colour)])
+    r = PLATFORM.RADIUS
+    ring = [Gf.Vec3f(r*cos(tau*i/48), r*sin(tau*i/48), .065) for i in range(49)]
+    stroke(stage, display + "/Envelope", colour, .029, ring)
+    # Place the trace at the same altitude as the actor to remove parallax.
+    line = stroke(stage, root + "/ExecutedPath", colour, .052, [Gf.Vec3f(0, 0, height)] * 2)
+    return position, line
+
+
 def add_markers(stage, root, side):
     """Display-only halo and rotors. No marker has a collider or a sensor channel."""
     colour = COLOURS[side]
@@ -44,9 +72,9 @@ def add_markers(stage, root, side):
     return stroke(stage, root + "/ExecutedPath", colour, 0.055, [Gf.Vec3f(0, 0, 0)] * 2)
 
 
-def set_trace(line, positions):
+def set_trace(line, positions, altitude=0.065):
     # Keep a tiny first segment so an empty or stationary trace is always drawable.
-    points = [Gf.Vec3f(x, y, 0.065) for x, y in positions]
+    points = [Gf.Vec3f(x, y, altitude) for x, y in positions]
     if len(points) == 1:
         points.append(points[0] + Gf.Vec3f(0.001, 0.0, 0.0))
     line.GetCurveVertexCountsAttr().Set([len(points)])
@@ -62,8 +90,17 @@ class PairedHUD:
         self.roots = env.scene.env_prim_paths
         stage = env.scene.stage
         self.opacity = [UsdGeom.Imageable(stage.GetPrimAtPath(p)).CreateVisibilityAttr() for p in self.roots]
-        self.lines = {i: add_markers(stage, self.roots[i], side)
-                      for slots in PAIRS for i, side in zip(slots, SIDES)}
+        from uav_isaac import PLATFORM
+        from uav_isaac.env_cfg import ALTITUDE_M
+        self.lines, self.poses = {}, {}
+        self.altitude = ALTITUDE_M if PLATFORM else .065
+        self.paused = False
+        for slots in PAIRS:
+            for i, side in zip(slots, SIDES):
+                if PLATFORM:
+                    self.poses[i], self.lines[i] = flight_visual(stage, self.roots[i], side, self.altitude)
+                else:
+                    self.lines[i] = add_markers(stage, self.roots[i], side)
         self.slots = None
         self.left_right = {"APF": "LEFT    /    APF", "PPO": "RIGHT    /    " + policy_label}
         self.status = {}
@@ -99,14 +136,25 @@ class PairedHUD:
         self.env.sim.set_camera_view(eye=(east, north - 4.6, 30.5), target=(east, north, 1.0))
         self.update(cycle)
 
+    def playback(self, playing):
+        if self.paused == (not playing):
+            return
+        self.paused = not playing
+        self.header.text = self.caption if playing else "PAUSED     |     Press Space or select Play to resume"
+
     def update(self, cycle):
         phase = "NEXT PAIR SOON" if cycle.complete else "LIVE"
         family = cycle.layout["family"].replace("_", " ").upper()
-        self.header.text = (
+        from uav_isaac import PLATFORM
+        if PLATFORM:
+            family = "Qingyun-2 / Mid-360    |    " + family
+        self.caption = (
             f"{phase}    |    Pair {cycle.number:02d}    |    {family}   {cycle.layout['layout_seed']}"
             f"    |    {cycle.step * cycle.period:04.1f} / {cycle.horizon * cycle.period:.0f} s"
             "    |    Green = goal    |    Fixed altitude"
         )
+        if not self.paused:
+            self.header.text = self.caption
         snap = cycle.snapshot()
         for side, slot in zip(SIDES, self.slots):
             outcome = cycle.final.get(side, {})
@@ -114,4 +162,14 @@ class PairedHUD:
             seconds = outcome.get("steps", cycle.step) * cycle.period
             distance = snap["goal_distance_m"][side]
             self.status[side].text = f"{state}    /    {seconds:.1f} s    /    {distance:.2f} m to goal"
-            set_trace(self.lines[slot], cycle.trails[side])
+            line = self.lines[slot]
+            set_trace(line, cycle.trails[side], self.altitude)
+            if self.poses:
+                x, y = snap["positions"][side]
+                op = self.poses[slot]
+                op.Set(Gf.Vec3d(x, y, self.altitude))
+                if cycle.step % 10 == 0 or cycle.complete:
+                    pose = op.Get()
+                    end = line.GetPointsAttr().Get()[-1]
+                    if any(abs(pose[i] - end[i]) > .0011 for i in range(3)):
+                        raise RuntimeError("The visible vehicle and its trace disagree.")

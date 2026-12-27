@@ -17,9 +17,11 @@ from isaaclab.utils import configclass
 from isaaclab_physx.physics import PhysxCfg
 
 
-CONTROL_PERIOD_S = 0.1
+from . import PLATFORM
+
+CONTROL_PERIOD_S = PLATFORM.DT if PLATFORM else 0.1
 EPISODE_STEPS = 240
-ALTITUDE_M = 1.5
+ALTITUDE_M = PLATFORM.NAV["height_agl_m"] + PLATFORM.HEIGHT/2 if PLATFORM else 1.5
 HALF_WORLD_M = 6.0
 
 
@@ -31,10 +33,10 @@ class UAVSceneCfg(InteractiveSceneCfg):
         prim_path="{ENV_REGEX_NS}/UAV",
         init_state=RigidObjectCfg.InitialStateCfg(pos=(0.0, 0.0, ALTITUDE_M)),
         spawn=CuboidCfg(
-            size=(0.18, 0.12, 0.08),
+            size=(0.226, 0.146, 0.134) if PLATFORM else (0.18, 0.12, 0.08),
             rigid_props=UsdPhysicsRigidBodyCfg(rigid_body_enabled=True, kinematic_enabled=True),
             collision_props=UsdPhysicsCollisionCfg(collision_enabled=False),
-            mass_props=MassCfg(mass=1.0),
+            mass_props=MassCfg(mass=PLATFORM.AIR["sim_mass_kg"] if PLATFORM else 1.0),
             visual_material=PreviewSurfaceCfg(diffuse_color=(0.10, 0.34, 0.67)),
         ),
     )

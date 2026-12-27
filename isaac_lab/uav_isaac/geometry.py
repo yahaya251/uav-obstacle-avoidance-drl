@@ -7,7 +7,9 @@ import torch
 from uav_nav.core import Config
 
 
-CONFIG = Config()
+from . import PLATFORM
+
+CONFIG = Config(vehicle_radius=PLATFORM.RADIUS, stop_margin=PLATFORM.NAV["stop_margin_m"]) if PLATFORM else Config()
 RAY_COUNT = 720
 
 
@@ -55,6 +57,9 @@ class PlanarGeometry:
         self.wall_coordinates = torch.where(self.directions > 0, half_world, -half_world)
         self.radius_sq = self.circles[..., 2].square()
         self.collision_radius_sq = (self.circles[..., 2] + CONFIG.vehicle_radius).square()
+        if PLATFORM:
+            import mid360_torch
+            mid360_torch.mount(self)
 
     def _valid_layouts(self, half_world):
         return (
@@ -66,7 +71,10 @@ class PlanarGeometry:
         )
 
     def ranges(self, position):
-        """Return capped ray distances at angles -pi + i * 2pi / 720."""
+        """Return projected Mid-360 sectors or the legacy 720-ray scan."""
+        if PLATFORM:
+            import mid360_torch
+            return mid360_torch.scan(self, position)
         wall_distances = (self.wall_coordinates - position[:, None, :]) * self.inverse_directions
         wall_distances = wall_distances.masked_fill(
             self.parallel_to_walls | (wall_distances < 0), torch.inf
@@ -87,7 +95,12 @@ class PlanarGeometry:
         if ranges is None:
             ranges = self.ranges(position)
         sectors = position.new_full((position.shape[0], CONFIG.rays), CONFIG.sensor_range)
-        sectors.scatter_reduce_(1, self.sectors, ranges, reduce="amin")
+        if PLATFORM:
+            if ranges.shape != sectors.shape:
+                raise ValueError("Expected a projected 36-sector exposure")
+            sectors = ranges
+        else:
+            sectors.scatter_reduce_(1, self.sectors, ranges, reduce="amin")
         relative = ((self.goal - position) / CONFIG.goal_scale).clamp(-1.0, 1.0)
         obs = torch.cat((sectors / CONFIG.sensor_range, relative, velocity / CONFIG.max_speed), dim=1)
         return obs, sectors.amin(dim=1)

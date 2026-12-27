@@ -128,6 +128,12 @@ def replay():
             scale=min(24./width,.035) if n==1 else min(11.45/width,.023)
             print("caption",n,x,y,z,width,scale,len(rects),*(p for rect in rects for p in rect),file=bridge.stdin,flush=True)
         else:print(*values,file=bridge.stdin,flush=True)
+    if data["profile"]=="qingyun2":
+        profile=data["vehicle"]
+        air,laser,proxy=profile["airframe"],profile["lidar"],profile["proxy"]
+        emit("vehicle",air["wheelbase_m"],*air["envelope_m"],proxy["rotor_radius_m"],proxy["rotor_z_m"],
+             laser["sim_origin_body_m"][2],laser["housing_m"][0],laser["housing_m"][2],
+             math.radians(laser["driver_rpy_deg"][2]),math.radians(laser["driver_rpy_deg"][1]))
     runs={(r["layout"],r["method"]):r for r in data["flights"]}
     extra=HERE.parent/"Transfer"/"pairs.json"
     groups=[(data,runs)]
@@ -154,7 +160,7 @@ def replay():
         text=layout["family"].replace("_"," ").upper()+"   "+str(layout["layout_seed"])
         emit("reset")
         time.sleep(.22)
-        emit("label",1,0,6.5,.2,("PX4 REPLAY   /   "+{"registered":"MAIN","transfer":"FILTER","guidance":"DETOUR"}[data["profile"]]+"   /   ")+text)
+        emit("label",1,0,6.5,.2,("PX4 REPLAY   /   "+{"registered":"MAIN","qingyun2":"QINGYUN-2   /   MID-360","transfer":"FILTER","guidance":"DETOUR"}[data["profile"]]+"   /   ")+text)
         for j,dx in enumerate(OFF):
             for x,y,r in layout["obstacles"]:emit("post",x+dx,y,r)
             emit("goal",layout["goal"][0]+dx,layout["goal"][1])

@@ -1,7 +1,7 @@
 """Auxiliary post-selection experiment. Do not change the deployed policy."""
 import argparse
 from pathlib import Path
-import sys, math, json
+import sys, math
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 LAB = REPO/"isaac_lab"
@@ -99,16 +99,19 @@ if __name__=="__main__":
     args.control=False
     args.device="cuda:0"
     pinned=HERE.parent/"Policy/train.py"
-    if sha(pinned)!="dfd515e16dc763e753d7d751acf1edaa7741e3caed31a02b64419b10806ba571":raise ValueError("Wrong registered teacher")
+    if sha(pinned)!="78b7c9c5f3eeceedee304c1758559634745dd8bc36cde15cfdb9a5c3b76801f4":raise ValueError("Wrong registered teacher")
     if sha(train.__file__)!="5310c4b28a8a01a8ea471b94d25b02ac7c752a291ff9f32f3461527c0acfaad0":
         raise ValueError("Unreviewed base trainer")
     if args.output.parent.name!=args.cell or args.output.name!="seed"+str(args.seed):raise ValueError("Cell mismatch")
     long_route=args.cell.startswith("long")
     duplicate=args.cell.endswith("2")
     train.demonstrations=functools.partial(demonstrations,long_route=long_route,duplicate=duplicate)
+    # Kit may exit the Python process before returning from train.run.
+    save=train.write_json
+    def record(path,meta):
+        if path.name=="training.json":
+            meta.update(base_trainer_sha256=meta['source'],source=sha(__file__),plan=sha(HERE/"Plan.json"),
+                        training_variant=args.cell,teacher_sha256=sha(pinned),deployment=False,selection=False)
+        save(path,meta)
+    train.write_json=record
     train.run(args)
-    f=args.output/"training.json"
-    meta=json.loads(f.read_bytes())
-    meta.update(base_trainer_sha256=meta['source'],source=sha(__file__),plan=sha(HERE/"Plan.json"),
-      training_variant=args.cell,teacher_sha256=sha(pinned),deployment=False,selection=False)
-    train.write_json(f,meta)
